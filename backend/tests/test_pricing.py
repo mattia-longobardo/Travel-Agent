@@ -118,3 +118,11 @@ def test_refresh_pricing_falls_back_to_stale_cache(tmp_path, monkeypatch):
     MODEL_PRICING["gpt-5.6-terra"] = {"input": 0.0, "output": 0.0}
     assert refresh_pricing(force=True) is False
     assert MODEL_PRICING["gpt-5.6-terra"] == {"input": 2.5, "output": 15.0}
+
+
+def test_fallback_prices_every_configured_default_model():
+    from app.config import Settings
+    fields = Settings.model_fields
+    for name in ("openai_model", "openai_model_fast"):
+        assert fields[name].default in FALLBACK_PRICING
+    assert cost_usd("gpt-4.1-mini", 1_000_000, 1_000_000) == 2.0

@@ -33,6 +33,9 @@ FALLBACK_PRICING: dict[str, dict] = {
     "gpt-5.5": {"input": 5.00, "output": 30.00},
     "gpt-5.5-pro": {"input": 30.00, "output": 180.00},
     "gpt-5.4": {"input": 2.50, "output": 15.00},
+    # Defaults of OPENAI_MODEL / OPENAI_MODEL_FAST (config.py); OpenAI list prices.
+    "gpt-4.1": {"input": 2.00, "output": 8.00},
+    "gpt-4.1-mini": {"input": 0.40, "output": 1.60},
 }
 
 # Live table used by cost_usd and the admin analytics queries. Updated in
