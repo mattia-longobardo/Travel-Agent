@@ -1,14 +1,13 @@
 import asyncio
-import json
 import logging
 from app.agent.links import (
     booking_fallback_url, hotel_review_url, property_presentation_url, italian_storefront_url,
     HOTEL_FALLBACK_URL, FLIGHT_FALLBACK_URL,
 )
-from app.agent.nodes.package import flight_details_summary, flight_summary_has_times
+from app.agent.nodes.package import flight_summary_has_times
 from app.agent.price import parse_price
 from app.agent import telemetry
-from app.agent.tool_perimeters import NS
+from app.agent.checkout import checkout_path, resolve_ids
 
 log = logging.getLogger(__name__)
 
@@ -32,99 +31,21 @@ BADGE_REASON = {
     None: "Valida alternativa entro budget.",
 }
 
-# Minting a real checkout link costs up to three MCP round-trips (select_hotel_options,
-# create_cart, create_checkout_link) on the shared MCP session. We always TRY to mint a real deeplink for
-# every card and only fall back (to the flight deeplink / a search URL) when the chain genuinely
-# fails — a missing id, an MCP error, or a mint that exceeds _MINT_TIMEOUT (a slow/hung call is
-# treated as a failure, never a block). Concurrency stays bounded so we don't fan out 100+
-# requests at once.
 _CONCURRENCY = 8
-_MINT_TIMEOUT = 12.0  # seconds per card; on timeout the card falls back instead of blocking
+_RESOLVE_TIMEOUT = 12.0  # seconds per card for the read-only flight-details lookup
 
 
-async def _resolve_ids(mcp, card) -> tuple[str | None, str | None, str | None]:
-    """Resolve checkout ids and, for this exact package, any provider flight details.
-
-    A package search can return only the carrier. In that case the exact
-    ``select_hotel_options(search_id, hotel_internal_id, dates)`` response is also used to
-    enrich the card. No separate flight search is consulted, so unrelated itineraries can never
-    be combined with the package.
-    """
-    pid, rid = card.get("_pricing_id"), card.get("_rate_id")
-    needs_flight_details = (
-        card.get("kind") == "package"
-        and not flight_summary_has_times(card.get("flight_summary"))
-    )
-    if pid and rid and not needs_flight_details:
-        return str(pid), str(rid), None
-    sid, hid = card.get("_search_id"), card.get("_hotel_internal_id")
-    if not (mcp and sid and hid and card.get("date_from") and card.get("date_to")):
-        return (str(pid) if pid else None, str(rid) if rid else None, None)
+async def _package_details(mcp, card) -> tuple[str | None, str | None, str | None]:
+    """Exact-package flight details (read-only select_hotel_options), bounded in time.
+    No cart is created here: carts are created only when the user clicks."""
+    needs = card.get("kind") == "package" and not flight_summary_has_times(card.get("flight_summary"))
+    if not (mcp and needs):
+        return None, None, None
     try:
-        raw = await mcp.call_tool(NS + "select_hotel_options", {
-            "search_id": int(sid), "hotel_internal_id": int(hid),
-            "date_from": card["date_from"], "date_to": card["date_to"]})
-        data = json.loads(raw)
-        if isinstance(data, list) and data:
-            data = data[0]
-        if not isinstance(data, dict):
-            raise ValueError("invalid select_hotel_options payload")
-        rooms = data.get("room_options") or []
-        rid = rid or (rooms[0].get("rate_id") if rooms else None)
-        pid = pid or data.get("pricing_id")
-        enriched = None
-        if needs_flight_details:
-            enriched = flight_details_summary(data.get("flight_details")) or flight_details_summary(data)
-        return (str(pid) if pid else None, str(rid) if rid else None, enriched)
-    except Exception:
-        pass
-    return (str(pid) if pid else None, str(rid) if rid else None, None)
-
-
-def _first_dict(raw: str) -> dict:
-    data = json.loads(raw)
-    if isinstance(data, list) and data:
-        data = data[0]
-    return data if isinstance(data, dict) else {}
-
-
-async def _generate_link(mcp, pricing_id, rate_id) -> str | None:
-    """Checkout URL for a room rate: create_cart, then create_checkout_link (lastminute
-    replaced generate_booking_link with this pair). None on any failure."""
-    try:
-        cart = _first_dict(await mcp.call_tool(NS + "create_cart", {
-            "pricing_id": pricing_id, "rate_id": rate_id, "lang": "it"}))
-        if not cart.get("cart_id"):
-            return None
-        link = _first_dict(await mcp.call_tool(NS + "create_checkout_link",
-                                               {"cart_id": str(cart["cart_id"])}))
-        url = link.get("checkout_url")
-        # Only an https link reaches the card's href.
-        return italian_storefront_url(url) if isinstance(url, str) and url.startswith("https://") else None
-    except Exception:
-        log.warning("checkout link failed", exc_info=True)
-        return None
-
-
-async def _mint_link(mcp, card) -> tuple[str | None, str | None]:
-    """Mint a real lastminute checkout URL for this card via the resolve→generate chain.
-    For package cards this is the combined checkout; for separate cards it is the HOTEL
-    checkout (the card carries search_id + hotel_internal_id). Always attempted when an MCP
-    is available; returns None on failure or if the chain exceeds _MINT_TIMEOUT (so a slow or
-    hung MCP call degrades to a fallback link instead of blocking the whole response)."""
-    if not mcp:
-        return None, None
-    enriched_flight_summary = None
-    try:
-        async with asyncio.timeout(_MINT_TIMEOUT):
-            pid, rid, enriched_flight_summary = await _resolve_ids(mcp, card)
-            if pid and rid:
-                return await _generate_link(mcp, pid, rid), enriched_flight_summary
-            return None, enriched_flight_summary
-    except Exception:  # incl. TimeoutError — a slow/hung mint degrades to a fallback link
-        # Preserve exact-package flight data already returned by select_hotel_options even if
-        # the later checkout-link generation fails or times out.
-        return None, enriched_flight_summary
+        async with asyncio.timeout(_RESOLVE_TIMEOUT):
+            return await resolve_ids(mcp, card, needs_flight_details=True)
+    except Exception:  # incl. TimeoutError: the card keeps its fallback summary
+        return None, None, None
 
 
 async def _resolve_urls(mcp, card, adults) -> tuple[
@@ -137,11 +58,12 @@ async def _resolve_urls(mcp, card, adults) -> tuple[
     and legacy compatibility field. ``hotel_url`` remains the hotel checkout URL for a separate
     flight+stay card.
 
-    Fallback precedence for the primary booking link is: minted → review → section.
+    The checkout is minted on click: when the card has ids, the booking link is the internal
+    ``/api/go/checkout`` URL, which falls back to review → section on failure.
 
-    - package / hotel_only: booking_url = minted checkout → review → the lastminute section
+    - package / hotel_only: booking_url = click-time checkout → review → the lastminute section
       fallback; flight_url/hotel_url = None.
-    - separate: hotel_url = minted hotel checkout → review → the lastminute HOTELS section
+    - separate: hotel_url = click-time hotel checkout → review → the lastminute HOTELS section
       — never the flight (Bug: "Prenota hotel" must never open the flight booking). flight_url =
       the flight deeplink, falling back to the lastminute FLIGHTS section. booking_url = hotel_url.
     - flight_only: booking_url = flight_url = the flight deeplink → the lastminute FLIGHTS
@@ -160,12 +82,14 @@ async def _resolve_urls(mcp, card, adults) -> tuple[
         image_url=card.get("image_url"), stars=card.get("hotel_stars"),
         rating=card.get("hotel_rating"),
     )
-    minted, enriched_flight_summary = await _mint_link(mcp, card)
+    pid, rid, enriched_flight_summary = await _package_details(mcp, card)
     if card.get("kind") == "separate":
-        hotel_url = minted or review_url or HOTEL_FALLBACK_URL
+        fallback = review_url or HOTEL_FALLBACK_URL
+        hotel_url = checkout_path(card, fallback) or fallback
         flight_url = italian_storefront_url(card.get("_flight_deeplink")) or FLIGHT_FALLBACK_URL
         return hotel_url, flight_url, hotel_url, property_url, review_url, None
-    booking_url = minted or review_url or booking_fallback_url(card.get("kind"))
+    fallback = review_url or booking_fallback_url(card.get("kind"))
+    booking_url = checkout_path(card, fallback, pid, rid) or fallback
     return booking_url, None, None, property_url, review_url, enriched_flight_summary
 
 

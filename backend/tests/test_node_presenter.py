@@ -4,6 +4,13 @@ import pytest
 from app.agent.nodes.presenter import presenter_node
 from app.agent.links import HOTEL_FALLBACK_URL, FLIGHT_FALLBACK_URL, PACKAGE_FALLBACK_URL
 
+def _go_query(url):
+    from urllib.parse import parse_qsl, urlsplit
+    parts = urlsplit(url)
+    assert parts.path == "/api/go/checkout", url
+    return dict(parse_qsl(parts.query))
+
+
 class StubLLM:
     async def complete_text(self, system, user): return "Ecco le mie proposte entro budget."
 
@@ -142,8 +149,8 @@ async def test_presenter_sets_message_and_keeps_cards():
 
 
 @pytest.mark.asyncio
-async def test_presenter_mints_real_booking_url_via_chain():
-    """A card with search_id + hotel id resolves to the real lastminute checkout URL."""
+async def test_presenter_defers_checkout_to_click():
+    """A card with search_id + hotel id gets the click-time checkout URL: no cart is created now."""
     state = {"adults": 2, "ranked": [
         {"id": "pkg-1", "kind": "separate", "destination": "Tenerife (TFS)", "price_per_person": 390,
          "currency": "EUR", "nights": 7, "date_from": "2026-08-18", "date_to": "2026-08-25",
@@ -152,9 +159,11 @@ async def test_presenter_mints_real_booking_url_via_chain():
     mcp = ChainMcp()
     out = await presenter_node(state, StubLLM(), mcp=mcp)
     card = out["ranked"][0]
-    assert card["booking_url"] == "https://www.it.lastminute.com/s/tsx/7?vcSearchId=1"
-    assert [c[0].split("__")[-1] for c in mcp.calls] == ["select_hotel_options", "create_cart",
-                                                         "create_checkout_link"]
+    q = _go_query(card["booking_url"])
+    assert q["search_id"] == "616020433" and q["hotel_id"] == "7"
+    assert q["date_from"] == "2026-08-18" and q["date_to"] == "2026-08-25"
+    assert q["fallback"].startswith("https://www.it.lastminute.com/s/tsx/7?pageType=review")
+    assert mcp.calls == [], "no MCP call (and no cart) until the user clicks"
     assert "_search_id" not in card and "_flight_deeplink" not in card
 
 
@@ -177,15 +186,16 @@ async def test_presenter_separate_card_exposes_hotel_and_flight_urls():
     out = await presenter_node(state, StubLLM(), mcp=mcp)
     sep = out["ranked"][0]
     pkg = out["ranked"][1]
-    assert sep["hotel_url"] == "https://www.it.lastminute.com/s/tsx/7?vcSearchId=1"
+    assert _go_query(sep["hotel_url"])["hotel_id"] == "7"
     assert sep["flight_url"] == "https://www.it.lastminute.com/flight"
     assert sep["booking_url"] == sep["hotel_url"]
     assert sep["property_url"].startswith("/stays/7?search_id=616020433")
     assert sep["property_url"] != sep["hotel_url"]
     assert sep["review_url"].startswith("https://www.it.lastminute.com/s/tsx/7?pageType=review")
     assert sep["flight_pp"] == 90 and sep["hotel_pp"] == 300
-    # package card: real combined checkout, no separate urls
-    assert pkg["booking_url"] == "https://www.it.lastminute.com/s/tsx/7?vcSearchId=1"
+    # package card: combined click-time checkout, no separate urls
+    q = _go_query(pkg["booking_url"])
+    assert (q["pricing_id"], q["rate_id"], q["fallback"]) == ("PID-1", "RID-9", PACKAGE_FALLBACK_URL)
     assert pkg["flight_url"] is None and pkg["hotel_url"] is None
 
 
@@ -249,19 +259,20 @@ async def test_presenter_separate_without_flight_deeplink_uses_flight_section():
 
 
 @pytest.mark.asyncio
-async def test_presenter_mints_real_url_for_every_card_not_just_top_n():
-    """The deeplink must be attempted for ALL cards, not only the first batch: every package
-    card with resolvable ids resolves to the real lastminute checkout, even beyond the 12th."""
+async def test_presenter_checkout_link_for_every_card_not_just_top_n():
+    """Every package card with ids gets the click-time checkout link, even beyond the 12th."""
     ranked = [
         {"id": f"pkg-{i}", "kind": "package", "destination": f"Dest {i} (D{i})",
          "price_per_person": 300 + i, "currency": "EUR", "nights": 7,
          "date_from": "2026-08-18", "date_to": "2026-08-25", "badge": None, "reason": "",
          "_pricing_id": "PID-1", "_rate_id": "RID-9"}
         for i in range(25)]
-    out = await presenter_node({"adults": 2, "ranked": ranked}, StubLLM(), mcp=ChainMcp())
+    mcp = ChainMcp()
+    out = await presenter_node({"adults": 2, "ranked": ranked}, StubLLM(), mcp=mcp)
     assert len(out["ranked"]) == 25
-    assert all(c["booking_url"] == "https://www.it.lastminute.com/s/tsx/7?vcSearchId=1"
-               for c in out["ranked"]), "every card should get the minted checkout URL"
+    assert all(_go_query(c["booking_url"])["pricing_id"] == "PID-1"
+               for c in out["ranked"]), "every card should get the click-time checkout URL"
+    assert mcp.calls == []
 
 
 @pytest.mark.asyncio
@@ -299,47 +310,6 @@ async def test_presenter_never_uses_checkout_as_property_url_without_identity():
     assert card["booking_url"]
     assert card["property_url"] is None
     assert card["review_url"] is None
-
-
-@pytest.mark.asyncio
-async def test_presenter_fallback_uses_review_url_when_mint_fails(monkeypatch):
-    """Task 3: when minting fails (hung MCP) but the card carries ids, the booking_url falls back
-    to the constructed review URL — not the bare section page / homepage."""
-    import app.agent.nodes.presenter as presenter
-    monkeypatch.setattr(presenter, "_MINT_TIMEOUT", 0.05)
-
-    class HangingMcp:
-        async def call_tool(self, n, a):
-            await asyncio.sleep(1.0)
-            return "[]"
-
-    state = {"adults": 2, "ranked": [
-        {"id": "p1", "kind": "package", "destination": "Tenerife (TFS)", "price_per_person": 300,
-         "currency": "EUR", "nights": 4, "date_from": "2026-07-26", "date_to": "2026-07-30",
-         "badge": None, "reason": "", "_pricing_id": "X", "_rate_id": "Y",
-         "_search_id": 768510350, "_hotel_internal_id": 336937, "_lm_dest_code": "TCI"}]}
-    out = await presenter_node(state, StubLLM(), mcp=HangingMcp())
-    assert out["ranked"][0]["booking_url"].startswith("https://www.it.lastminute.com/s/tsx/336937?")
-
-
-@pytest.mark.asyncio
-async def test_presenter_mint_timeout_falls_back_to_lastminute(monkeypatch):
-    """A hung MCP call counts as a failed mint: it must fall back to the lastminute section URL
-    (not Google, and without blocking the whole response)."""
-    import app.agent.nodes.presenter as presenter
-    monkeypatch.setattr(presenter, "_MINT_TIMEOUT", 0.05)
-
-    class HangingMcp:
-        async def call_tool(self, name, args):
-            await asyncio.sleep(1.0)
-            return "[]"
-
-    state = {"adults": 2, "ranked": [
-        {"id": "pkg-1", "kind": "package", "destination": "Tenerife (TFS)", "price_per_person": 390,
-         "currency": "EUR", "nights": 7, "date_from": "2026-08-18", "date_to": "2026-08-25",
-         "badge": None, "reason": "", "_pricing_id": "PID-1", "_rate_id": "RID-9"}]}
-    out = await presenter_node(state, StubLLM(), mcp=HangingMcp())
-    assert out["ranked"][0]["booking_url"] == PACKAGE_FALLBACK_URL
 
 
 @pytest.mark.asyncio
@@ -445,11 +415,8 @@ async def test_presenter_package_uses_explicit_carrier_fallback_when_exact_times
 
 
 @pytest.mark.asyncio
-async def test_presenter_keeps_exact_flight_times_when_link_generation_times_out(monkeypatch):
-    import app.agent.nodes.presenter as presenter
-    monkeypatch.setattr(presenter, "_MINT_TIMEOUT", 0.05)
-
-    class SlowGenerateMcp:
+async def test_presenter_exact_flight_times_without_creating_a_cart():
+    class ExactMcp:
         async def call_tool(self, name, args):
             if name.endswith("select_hotel_options"):
                 return json.dumps({
@@ -468,9 +435,7 @@ async def test_presenter_keeps_exact_flight_times_when_link_generation_times_out
                         },
                     },
                 })
-            if name.endswith("create_cart"):
-                await asyncio.sleep(1)
-            return "[]"
+            raise AssertionError(f"no cart before the click: {name}")
 
     state = {"adults": 2, "ranked": [{
         "id": "pkg-1", "kind": "package", "destination": "Tenerife (TFS)",
@@ -479,10 +444,12 @@ async def test_presenter_keeps_exact_flight_times_when_link_generation_times_out
         "badge": None, "reason": "", "unmet": [],
         "_search_id": 543500301, "_hotel_internal_id": 336937,
     }]}
-    card = (await presenter_node(state, StubLLM(), SlowGenerateMcp()))["ranked"][0]
+    card = (await presenter_node(state, StubLLM(), ExactMcp()))["ranked"][0]
     assert "17:25" in card["flight_summary"] and "21:05" in card["flight_summary"]
-    # Checkout generation timed out: the URL falls back safely, while exact flight data survives.
-    assert card["booking_url"].startswith("https://www.it.lastminute.com/s/tsx/336937?")
+    # The ids resolved for the flight details travel in the click-time link.
+    q = _go_query(card["booking_url"])
+    assert (q["pricing_id"], q["rate_id"]) == ("PID", "RID")
+    assert q["fallback"].startswith("https://www.it.lastminute.com/s/tsx/336937?")
 
 
 @pytest.mark.asyncio
@@ -518,37 +485,3 @@ async def test_presenter_falls_back_to_deterministic_summary(reply):
     assert "2 proposte" in msg and "Tenerife (TFS) a 350€" in msg
     assert "1 su 2 superano il budget di 500€" in msg
     assert len(out["ranked"]) == 2
-
-
-class _CartMcp:
-    def __init__(self, cart, link):
-        self.cart, self.link, self.calls = cart, link, []
-
-    async def call_tool(self, name, args):
-        self.calls.append(name.split("__")[-1])
-        if name.endswith("create_cart"):
-            if isinstance(self.cart, Exception):
-                raise self.cart
-            return json.dumps(self.cart)
-        return json.dumps(self.link)
-
-
-@pytest.mark.asyncio
-async def test_generate_link_uses_cart_then_checkout():
-    from app.agent.nodes.presenter import _generate_link
-    mcp = _CartMcp({"cart_id": "C"}, {"cart_id": "C2",
-                   "checkout_url": "https://secure.lastminute.com/hdp/checkout/carts/C2"})
-    assert await _generate_link(mcp, "P", "R") == "https://secure.lastminute.com/hdp/checkout/carts/C2"
-    assert mcp.calls == ["create_cart", "create_checkout_link"]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("cart,link", [
-    (RuntimeError("cart failed"), {}),                       # MCP error
-    ({"success": False}, {}),                                # no cart id: no checkout call
-    ({"cart_id": "C"}, {"checkout_url": "javascript:alert(1)"}),  # never a non-https href
-    ({"cart_id": "C"}, {"success": False}),
-])
-async def test_generate_link_returns_none_for_fallback(cart, link):
-    from app.agent.nodes.presenter import _generate_link
-    assert await _generate_link(_CartMcp(cart, link), "P", "R") is None

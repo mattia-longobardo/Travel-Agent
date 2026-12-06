@@ -43,7 +43,9 @@ function rowFor(p: PackageCardData): Record<string, string | number> {
     Rating: p.hotel_rating ?? "",
     Volo: p.flight_summary ?? "",
     Avvisi: (p.unmet ?? []).join(" · "),
-    Link: p.booking_url ?? "",
+    // The click-time checkout link is relative: make it usable outside the app.
+    Link: p.booking_url?.startsWith("/") && typeof window !== "undefined"
+      ? `${window.location.origin}${p.booking_url}` : p.booking_url ?? "",
   };
 }
 
