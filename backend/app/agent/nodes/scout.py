@@ -203,12 +203,9 @@ def _merge_shown(*groups: list[dict]) -> list[dict]:
     return out[-_SHOWN_CAP:]
 
 
-async def _generate(llm, state, web_search, exclude: list[dict] | None = None) -> list[dict]:
+async def _generate(llm, state, exclude: list[dict] | None = None) -> list[dict]:
     hint = (state.get("constraints") or {}).get("destination_hint") or ""
     origin = ", ".join(state.get("origin_iata") or [])
-    context = ""
-    if web_search and hint:
-        context = "\nContesto dal web:\n" + (web_search(f"destinazioni simili a {hint} da {origin} in agosto") or "")
     # Tell the model which destinations were already proposed so each fresh batch is genuinely
     # DIFFERENT (otherwise the same canonical picks come back every time and the list looks stuck).
     avoid = ""
@@ -216,7 +213,7 @@ async def _generate(llm, state, web_search, exclude: list[dict] | None = None) -
     if names:
         avoid = (" NON riproporre queste destinazioni già mostrate (proponine di DIVERSE, anche "
                  "meno ovvie ma sempre coerenti per distanza/clima/stagione): " + ", ".join(names) + ".")
-    user = f"Origine: {origin}. Periodo: {state.get('date_from')}. Suggerimento: {hint}.{avoid}{context}"
+    user = f"Origine: {origin}. Periodo: {state.get('date_from')}. Suggerimento: {hint}.{avoid}"
     data = await llm.complete_json(SYSTEM, user)
     return (data.get("destinations") or [])[:5]
 
@@ -280,7 +277,7 @@ async def _classify_intent(llm, selected, candidates: list[dict], hint: str) -> 
     return intent if intent in {"confirm", "proceed", "refine"} else "refine"
 
 
-async def scout_node(state, llm, web_search=None) -> dict:
+async def scout_node(state, llm) -> dict:
     candidates = state.get("scout_candidates") or []
     selected = state.get("selected_destination")
     preferred = state.get("preferred_hotels") or []
@@ -356,7 +353,7 @@ async def scout_node(state, llm, web_search=None) -> dict:
             gen_state = dict(state)
             gen_state["constraints"] = {"destination_hint": (base_hint + " " + refine).strip()}
         avoid = _merge_shown(shown, pool)
-        fresh = _drop_excluded(await _generate(llm, gen_state, web_search, exclude=avoid), avoid)
+        fresh = _drop_excluded(await _generate(llm, gen_state, exclude=avoid), avoid)
         return {"selected_pool": pool, "scout_candidates": fresh,
                 "shown_destinations": _merge_shown(shown, fresh),
                 "pending_question": _question(fresh), "destinations": [],
@@ -404,7 +401,7 @@ async def scout_node(state, llm, web_search=None) -> dict:
         refined = dict(state)
         refined["constraints"] = {"destination_hint": combined}
         avoid = _merge_shown(shown, pool)
-        new_candidates = await _generate(llm, refined, web_search, exclude=avoid)
+        new_candidates = await _generate(llm, refined, exclude=avoid)
         if not new_candidates:
             # Never leave the user stuck: fall back to resolving the free text as a named
             # destination (the city itself, not similar alternatives).
@@ -428,7 +425,7 @@ async def scout_node(state, llm, web_search=None) -> dict:
             return _proceed(chosen)
 
     # Turn 1: propose options and STOP so the user can choose (decision: always confirm).
-    candidates = await _generate(llm, state, web_search, exclude=shown)
+    candidates = await _generate(llm, state, exclude=shown)
     if not candidates:
         return {"destinations": [], "ranked": [], "scout_candidates": [],
                 "pending_question": None,

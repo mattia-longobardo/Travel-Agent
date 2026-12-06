@@ -25,7 +25,6 @@ class StubLLM:
                     "budget_per_person": 750, "min_stars": 4, "destination_hint": "Canarie"}
         return {"destinations": [{"name": "Tenerife", "iata": "TFS", "reason": "Canarie"}]}
     async def complete_text(self, system, user): return "Proposte pronte."
-    async def complete(self, messages, tools): return type("M", (), {"content": "[]", "tool_calls": None})()
 
 class StubMcp:
     async def list_openai_tools(self): return []

@@ -13,15 +13,6 @@ class OpenAILLM:
         self.client = client
         self.model = model
 
-    async def complete(self, messages, tools):
-        kw = {"model": self.model, "messages": messages}
-        if tools:
-            kw["tools"] = tools
-            kw["tool_choice"] = "auto"
-        resp = await self.client.chat.completions.create(**kw)
-        _record_usage(resp)
-        return resp.choices[0].message
-
     async def complete_json(self, system, user) -> dict:
         resp = await self.client.chat.completions.create(
             model=self.model,

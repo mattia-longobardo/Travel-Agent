@@ -28,9 +28,9 @@ def after_scout(state):
     return ["flight", "hotel", "package"]
 
 
-def build_graph(llm, mcp, web_search=None, checkpointer=None):
+def build_graph(llm, mcp, checkpointer=None):
     async def _intake(s): return await intake_node(s, llm)
-    async def _scout(s): return await scout_node(s, llm, web_search)
+    async def _scout(s): return await scout_node(s, llm)
     async def _flight(s): return await flight_node(s, llm, mcp)
     async def _hotel(s): return await hotel_node(s, llm, mcp)
     async def _package(s): return await package_node(s, llm, mcp)

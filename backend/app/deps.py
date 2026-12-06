@@ -65,4 +65,4 @@ def get_graph():
         checkpointer = MemorySaver()
     except Exception:
         checkpointer = None
-    return build_graph(llm, mcp, web_search=None, checkpointer=checkpointer)
+    return build_graph(llm, mcp, checkpointer=checkpointer)
