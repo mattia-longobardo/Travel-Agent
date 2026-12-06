@@ -87,7 +87,7 @@ export default function AdminChatDetail({ params }: { params: Promise<{ id: stri
     (active ? "bg-primary/10 text-primary shadow-sm" : "text-muted-foreground hover:bg-accent");
 
   return (
-    <main className="travel-map-pattern min-h-screen">
+    <main className="bg-background min-h-screen">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 md:py-10">
         <div className="flex items-center gap-3">
           <Button type="button" variant="outline" size="icon" aria-label="Indietro" onClick={() => router.back()}>

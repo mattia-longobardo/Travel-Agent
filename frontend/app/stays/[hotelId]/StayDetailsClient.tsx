@@ -195,21 +195,21 @@ export function StayDetailsClient({ hotelId, query }: { hotelId: string; query: 
   const providerHref = safeOriginalPropertyUrl(details?.original_url);
 
   return (
-    <main className="min-h-dvh bg-muted/40 text-foreground">
-      <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex min-h-16 max-w-6xl items-center gap-3 px-4 md:px-8">
-          <Link href="/" className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-muted">
+    <main className="min-h-dvh bg-background text-foreground">
+      <header className="sticky top-0 z-20 bg-primary text-primary-foreground">
+        <div className="mx-auto flex min-h-16 max-w-[105rem] items-center gap-3 px-4 md:px-8">
+          <Link href="/" className="inline-flex min-h-11 items-center gap-2 rounded-[3px] px-3 text-sm font-semibold hover:bg-white/10">
             <ArrowLeft aria-hidden="true" className="size-4" /> Torna ai risultati
           </Link>
-          <span className="ml-auto rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+          <span className="ml-auto rounded-[3px] bg-white/10 px-3 py-1 text-xs font-semibold text-primary-foreground">
             Scheda struttura
           </span>
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
+      <div className="mx-auto flex max-w-[105rem] flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
         {heroImage && (
-          <section aria-label={`Galleria di ${title}`} className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+          <section aria-label={`Galleria di ${title}`} className="overflow-hidden rounded-[4px] border bg-card">
             <div className="relative h-[22rem] bg-muted md:h-[30rem]">
               {/* Provider images are arbitrary remote hosts, so they intentionally bypass next/image. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -227,7 +227,7 @@ export function StayDetailsClient({ hotelId, query }: { hotelId: string; query: 
                     onClick={() => setSelectedImage(src)}
                     aria-label={`Mostra foto ${index + 1}`}
                     aria-pressed={src === heroImage}
-                    className="h-20 w-28 shrink-0 overflow-hidden rounded-lg border-2 data-[active=true]:border-primary"
+                    className="h-20 w-28 shrink-0 overflow-hidden rounded-[3px] border-2 data-[active=true]:border-primary"
                     data-active={src === heroImage}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -240,20 +240,20 @@ export function StayDetailsClient({ hotelId, query }: { hotelId: string; query: 
         )}
 
         <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="flex flex-col gap-6 rounded-2xl border bg-card p-5 shadow-sm md:p-7">
+          <div className="flex flex-col gap-6 rounded-[4px] border bg-card p-5 md:p-7">
             <div>
               <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
                 <Icon aria-hidden="true" className="size-5" /> {isHome ? "Casa e affitto breve" : "Hotel e resort"}
               </div>
-              <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{title}</h1>
+              <h1 className="text-3xl font-bold  md:text-4xl">{title}</h1>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
                 {stars > 0 && (
-                  <div className="flex items-center gap-1 text-amber-600" aria-label={`${stars} stelle`}>
+                  <div className="flex items-center gap-1 text-foreground" aria-label={`${stars} stelle`}>
                     {Array.from({ length: Math.min(stars, 5) }, (_, i) => <Star key={i} className="size-4 fill-current" />)}
                   </div>
                 )}
                 {rating !== undefined && (
-                  <div className="rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary">
+                  <div className="rounded-[3px] bg-primary px-2 py-0.5 text-sm font-semibold text-primary-foreground">
                     {rating.toLocaleString("it-IT", { maximumFractionDigits: 1 })}/10
                     {query.reviews !== undefined && ` · ${query.reviews.toLocaleString("it-IT")} recensioni`}
                   </div>
@@ -267,7 +267,7 @@ export function StayDetailsClient({ hotelId, query }: { hotelId: string; query: 
               )}
             </div>
 
-            {loading && <div className="h-24 animate-pulse rounded-xl bg-muted" aria-label="Caricamento dettagli" />}
+            {loading && <div className="h-24 animate-pulse rounded-[3px] bg-muted" aria-label="Caricamento dettagli" />}
 
             {(query.distanceKm !== undefined || query.cancellable !== undefined) && (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -293,7 +293,7 @@ export function StayDetailsClient({ hotelId, query }: { hotelId: string; query: 
                 <h2 className="text-lg font-semibold">Servizi</h2>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {facilities.map((facility) => (
-                    <span key={facility} className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-2 text-sm">
+                    <span key={facility} className="inline-flex items-center gap-1.5 rounded-[3px] bg-muted px-3 py-2 text-sm">
                       <CheckCircle2 className="size-4 text-primary" /> {facility}
                     </span>
                   ))}
@@ -324,7 +324,7 @@ export function StayDetailsClient({ hotelId, query }: { hotelId: string; query: 
                   {visibleRooms.map((room, index) => {
                     const price = formatMoney(room.price, room.currency || query.currency || "EUR");
                     return (
-                      <div key={`${room.name}-${index}`} className="rounded-xl border bg-background p-4">
+                      <div key={`${room.name}-${index}`} className="rounded-[3px] border bg-background p-4">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="flex items-center gap-2 font-semibold"><BedDouble className="size-4 text-primary" />{room.name || "Camera"}</div>
                           {price && <div className="font-semibold text-primary">{price}</div>}
@@ -345,7 +345,7 @@ export function StayDetailsClient({ hotelId, query }: { hotelId: string; query: 
                   <button
                     type="button"
                     onClick={() => setShowAllRooms((value) => !value)}
-                    className="mt-3 min-h-11 w-full rounded-lg border px-4 text-sm font-semibold hover:bg-muted"
+                    className="mt-3 min-h-11 w-full rounded-[3px] border px-4 text-sm font-semibold hover:bg-muted"
                   >
                     {showAllRooms ? "Mostra meno opzioni" : `Mostra tutte le ${details.rooms.length} opzioni`}
                   </button>
@@ -361,7 +361,7 @@ export function StayDetailsClient({ hotelId, query }: { hotelId: string; query: 
             />
           </div>
 
-          <aside className="h-fit rounded-2xl border bg-card p-5 shadow-sm lg:sticky lg:top-24">
+          <aside className="h-fit rounded-[4px] border bg-card p-5 lg:sticky lg:top-24">
             <h2 className="font-semibold">Il soggiorno cercato</h2>
             <div className="mt-4 flex flex-col gap-3 text-sm">
               {(query.dateFrom || query.dateTo) && (
@@ -380,7 +380,7 @@ export function StayDetailsClient({ hotelId, query }: { hotelId: string; query: 
                 href={providerHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--travel-coral)] px-4 text-center text-sm font-semibold text-white hover:bg-[var(--travel-coral-dark)]"
+                className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[3px] bg-sign px-4 text-center text-sm font-bold text-primary hover:bg-sign-hover"
               >
                 Apri la pagina su lastminute.com <ExternalLink className="size-4" />
               </a>
@@ -396,7 +396,7 @@ export function StayDetailsClient({ hotelId, query }: { hotelId: string; query: 
 }
 
 function Feature({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
-  return <div className="flex items-center gap-2 rounded-xl bg-muted/60 p-3 text-sm"><Icon className="size-4 shrink-0 text-primary" />{text}</div>;
+  return <div className="flex items-center gap-2 rounded-[3px] bg-muted/60 p-3 text-sm"><Icon className="size-4 shrink-0 text-primary" />{text}</div>;
 }
 
 function PropertyMap({
@@ -447,7 +447,7 @@ function PropertyMap({
           </span>
         )}
       </div>
-      <div className="overflow-hidden rounded-2xl border bg-muted">
+      <div className="overflow-hidden rounded-[4px] border bg-muted">
         <iframe
           src={embed}
           title={`Mappa interattiva di ${title}`}
@@ -465,10 +465,10 @@ function PropertyMap({
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm">
         <span className="text-xs text-muted-foreground">{location?.label || address || destination || title}</span>
         <span className="flex flex-wrap gap-2">
-          <a href={external} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-lg border bg-background px-3 font-semibold text-primary hover:bg-muted">
+          <a href={external} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-[3px] border bg-background px-3 font-semibold text-primary hover:bg-muted">
             Apri in Google Maps <ExternalLink className="size-4" />
           </a>
-          <a href={directions} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-lg border bg-background px-3 font-semibold text-primary hover:bg-muted">
+          <a href={directions} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-[3px] border bg-background px-3 font-semibold text-primary hover:bg-muted">
             Indicazioni <Navigation className="size-4" />
           </a>
         </span>

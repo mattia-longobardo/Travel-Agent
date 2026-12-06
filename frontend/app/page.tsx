@@ -1,19 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useIsMobile } from "@/lib/useIsMobile";
-import { MobileConsole } from "@/components/mobile/MobileConsole";
-import {
-  Archive,
-  BriefcaseBusiness,
-  FileSpreadsheet,
-  FolderPlus,
-  MessageSquare,
-  MoreVertical,
-  Plus,
-  Share2,
-  Trash2,
-  Upload,
-} from "lucide-react";
+import { Archive, BarChart3, FolderPlus, Menu, MessageSquare, MoreVertical, Plus, Share2, Trash2 } from "lucide-react";
 import { useChat } from "@/lib/useChat";
 import {
   me, listChats, createChat, getChat, getMessages, patchChat, deleteChat,
@@ -21,27 +8,23 @@ import {
   setChatStatus, moveChatToGroup, emptyTrash,
 } from "@/lib/api";
 import { AgentTimeline } from "@/components/AgentTimeline";
-import { TypingBubble } from "@/components/TypingBubble";
 import { QuestionChips } from "@/components/QuestionChips";
-import { PackageCarousel } from "@/components/PackageCarousel";
-import { LocationSelector } from "@/components/LocationSelector";
-import { groupByLocation, type LocationGroup } from "@/lib/grouping";
+import { groupByLocation } from "@/lib/grouping";
+import { briefSummary } from "@/lib/brief";
 import { EmptyState } from "@/components/EmptyState";
 import { ChatComposer } from "@/components/ChatComposer";
 import { AccountMenu } from "@/components/AccountMenu";
-import { BriefPanel } from "@/components/BriefPanel";
 import { ChatRow } from "@/components/ChatRow";
 import { TravelMark } from "@/components/Brand";
 import { ShareDialog } from "@/components/ShareDialog";
 import { GroupDialog } from "@/components/GroupDialog";
 import { NameDialog } from "@/components/NameDialog";
+import { MobileDrawer } from "@/components/mobile/MobileDrawer";
+import { DepartureBoard } from "@/components/DepartureBoard";
 import { exportPackagesXlsx } from "@/lib/excel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { AccommodationType, BriefData, ChatGroup, ChatSummary, ChatTitleEvent, Me, PackageCardData, QuestionEvent, ResultBatch, SearchMode, View, Tab, ChatActions } from "@/lib/types";
+import type { AccommodationType, BriefData, ChatGroup, ChatSummary, ChatTitleEvent, Me, QuestionEvent, ResultBatch, SearchMode, View, ChatActions } from "@/lib/types";
 import { MessageBubble } from "@/components/MessageBubble";
-import { ResultsPanel } from "@/components/ResultsPanel";
-import { ResultBatchSelector } from "@/components/ResultBatchSelector";
 import { exportMarkdown } from "@/lib/exportMarkdown";
 
 function GroupHeader({ group, onRename, onDelete }: {
@@ -54,15 +37,15 @@ function GroupHeader({ group, onRename, onDelete }: {
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, []);
-  const item = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent";
+  const item = "flex w-full items-center gap-2 rounded-[3px] px-2 py-1.5 text-left text-sm hover:bg-accent";
   return (
-    <div ref={ref} className="relative mt-3 flex items-center justify-between px-2">
-      <span className="truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.name}</span>
-      <button type="button" aria-label={`Azioni gruppo ${group.name}`} onClick={() => setOpen((o) => !o)} className="rounded-md p-1 text-muted-foreground hover:bg-accent">
+    <div ref={ref} className="relative mt-4 flex items-center justify-between px-2 pb-1">
+      <span className="truncate text-xs font-semibold text-muted-foreground">{group.name}</span>
+      <button type="button" aria-label={`Azioni gruppo ${group.name}`} onClick={() => setOpen((o) => !o)} className="rounded-[3px] p-1 text-muted-foreground hover:bg-accent">
         <MoreVertical aria-hidden className="size-4" />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-8 z-20 w-44 rounded-lg border bg-popover p-1 shadow-lg">
+        <div role="menu" className="absolute right-0 top-8 z-20 w-44 rounded-[4px] border bg-popover p-1 shadow-lg">
           <button className={item} onClick={() => { setOpen(false); onRename(group); }}>Rinomina gruppo</button>
           <button className={item + " text-destructive"} onClick={() => { setOpen(false); onDelete(group.id); }}>Elimina gruppo</button>
         </div>
@@ -73,9 +56,9 @@ function GroupHeader({ group, onRename, onDelete }: {
 
 function ViewTab({ active, label, icon: Icon, onClick }: { active: boolean; label: string; icon: typeof Archive; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick}
-      className={"flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition " + (active ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:bg-sidebar-accent")}>
-      <Icon aria-hidden className="size-4" /> {label}
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={"flex items-center gap-3 rounded-[3px] px-2 py-2 text-sm font-semibold transition-colors " + (active ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
+      <Icon aria-hidden="true" className="size-4" /> {label}
     </button>
   );
 }
@@ -102,77 +85,79 @@ function AppSidebar({ user, chats, groups, view, activeChatId, actions, onNew, o
   );
   const ungrouped = chats.filter((c) => !c.chat_group_id);
   return (
-    <aside className="hidden h-full min-h-0 border-r bg-sidebar/80 px-5 py-4 lg:flex lg:flex-col">
-      <div className="flex items-center gap-3">
+    <aside className="sticky top-0 hidden h-dvh min-h-0 flex-col border-r bg-sidebar lg:flex">
+      <div className="flex h-15 shrink-0 items-center gap-3 bg-primary px-5 text-base font-bold text-primary-foreground">
         <TravelMark />
-        <div className="min-w-0">
-          <div className="text-lg font-semibold leading-tight">Travel Agent</div>
-          <div className="text-xs text-muted-foreground">{user?.username ?? "—"}</div>
-        </div>
+        Travel Agent
       </div>
+      <div className="flex min-h-0 flex-1 flex-col px-3 pt-5">
+        <Button className="h-10 justify-center gap-2 font-bold" onClick={onNew}>
+          <Plus data-icon="inline-start" aria-hidden="true" />
+          Nuovo viaggio
+        </Button>
 
-      <Button className="mt-7 h-10 justify-start gap-2" size="lg" onClick={onNew}>
-        <Plus data-icon="inline-start" aria-hidden="true" />
-        Nuovo viaggio
-      </Button>
+        <div className="mt-6 flex items-center justify-between px-2">
+          <h2 className="text-xs font-semibold text-muted-foreground">
+            {view === "active" ? "Chat" : view === "archived" ? "Archivio" : "Cestino"}
+          </h2>
+          {view === "active" && (
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="Nuovo gruppo" onClick={onNewGroup}>
+              <FolderPlus aria-hidden="true" />
+            </Button>
+          )}
+        </div>
 
-      <div className="mt-8 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">
-          {view === "active" ? "Chat" : view === "archived" ? "Archivio" : "Cestino"}
-        </h2>
-        {view === "active" && (
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Nuovo gruppo" onClick={onNewGroup}>
-            <FolderPlus aria-hidden="true" />
+        {view === "trashed" && chats.length > 0 && (
+          <Button type="button" variant="outline" size="sm" className="mt-3 justify-start gap-2 text-destructive" onClick={onEmptyTrash}>
+            <Trash2 aria-hidden="true" className="size-4" /> Svuota cestino
           </Button>
         )}
+
+        <nav className="mt-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-3">
+          {chats.length === 0 && (
+            <p className="px-2 py-2 text-sm text-muted-foreground">Nessuna chat qui</p>
+          )}
+          {view === "active" ? (
+            <>
+              {groups.map((g) => {
+                const inGroup = chats.filter((c) => c.chat_group_id === g.id);
+                return (
+                  <div key={g.id}>
+                    <GroupHeader group={g} onRename={onRenameGroup} onDelete={onDeleteGroup} />
+                    {inGroup.length === 0
+                      ? <p className="px-2 py-1 text-xs text-muted-foreground">Vuoto</p>
+                      : inGroup.map(row)}
+                  </div>
+                );
+              })}
+              {groups.length > 0 && ungrouped.length > 0 && (
+                <div className="mt-4 px-2 pb-1 text-xs font-semibold text-muted-foreground">Senza gruppo</div>
+              )}
+              {ungrouped.map(row)}
+            </>
+          ) : (
+            chats.map(row)
+          )}
+        </nav>
       </div>
 
-      {view === "trashed" && chats.length > 0 && (
-        <Button type="button" variant="outline" size="sm" className="mt-3 justify-start gap-2 text-destructive" onClick={onEmptyTrash}>
-          <Trash2 aria-hidden="true" className="size-4" /> Svuota cestino
-        </Button>
-      )}
-
-      <nav className="mt-3 flex flex-1 flex-col gap-1 overflow-y-auto">
-        {chats.length === 0 && (
-          <p className="px-2 py-2 text-xs text-muted-foreground">Nessuna chat qui.</p>
-        )}
-        {view === "active" ? (
-          <>
-            {groups.map((g) => {
-              const inGroup = chats.filter((c) => c.chat_group_id === g.id);
-              return (
-                <div key={g.id}>
-                  <GroupHeader group={g} onRename={onRenameGroup} onDelete={onDeleteGroup} />
-                  {inGroup.length === 0
-                    ? <p className="px-2 py-1 text-xs text-muted-foreground/70">vuoto</p>
-                    : inGroup.map(row)}
-                </div>
-              );
-            })}
-            {groups.length > 0 && ungrouped.length > 0 && (
-              <div className="mt-3 px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Senza gruppo</div>
-            )}
-            {ungrouped.map(row)}
-          </>
-        ) : (
-          chats.map(row)
-        )}
-      </nav>
-
-      <div className="mt-4 flex flex-col gap-1 border-t pt-3">
+      <div className="flex flex-col gap-0.5 border-t px-3 py-3">
         <ViewTab active={view === "active"} label="Chat" icon={MessageSquare} onClick={() => onView("active")} />
         <ViewTab active={view === "archived"} label="Archivio" icon={Archive} onClick={() => onView("archived")} />
         <ViewTab active={view === "trashed"} label="Cestino" icon={Trash2} onClick={() => onView("trashed")} />
+        {user?.is_admin && (
+          <a href="/admin/analytics" className="flex items-center gap-3 rounded-[3px] px-2 py-2 text-sm font-semibold text-muted-foreground hover:bg-accent hover:text-foreground">
+            <BarChart3 aria-hidden="true" className="size-4" /> Analytics
+          </a>
+        )}
+        <AccountMenu user={user} />
       </div>
-
-      <AccountMenu user={user} />
     </aside>
   );
 }
 
-function ShellHeader({ title, hasActive, onShare, onExport, onRename, onArchive, onTrash }: {
-  title: string; hasActive: boolean;
+function ShellHeader({ title, brief, hasActive, onMenu, onShare, onExport, onRename, onArchive, onTrash }: {
+  title: string; brief: BriefData | null; hasActive: boolean; onMenu: () => void;
   onShare: () => void; onExport: () => void; onRename: () => void; onArchive: () => void; onTrash: () => void;
 }) {
   const [menu, setMenu] = useState(false);
@@ -182,89 +167,41 @@ function ShellHeader({ title, hasActive, onShare, onExport, onRename, onArchive,
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, []);
-  const item = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent";
+  const item = "flex w-full items-center gap-2 rounded-[3px] px-2 py-1.5 text-left text-sm hover:bg-accent";
+  const summary = briefSummary(brief);
+  const iconBtn = "grid size-10 place-items-center rounded-[3px] text-primary-foreground transition-colors hover:bg-white/10 disabled:opacity-40";
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between border-b bg-background/90 px-4 backdrop-blur md:px-6">
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="lg:hidden">
-          <TravelMark />
-        </div>
-        <div className="min-w-0">
-          <h1 className="truncate text-base font-semibold md:text-lg">{title}</h1>
-          <p className="hidden text-xs text-muted-foreground sm:block">
-            Chat viaggio con timeline agenti e pacchetti in tempo reale
-          </p>
-        </div>
-      </div>
-
-      <div ref={ref} className="relative flex items-center gap-2">
-        <Button type="button" variant="outline" size="icon" aria-label="Condividi" disabled={!hasActive} onClick={onShare}>
-          <Share2 aria-hidden="true" />
-        </Button>
-        <Button type="button" variant="outline" size="icon" aria-label="Esporta" disabled={!hasActive} onClick={onExport}>
-          <Upload aria-hidden="true" />
-        </Button>
-        <Button type="button" variant="ghost" size="icon" aria-label="Menu" aria-haspopup="menu" aria-expanded={menu}
-          disabled={!hasActive} onClick={() => setMenu((m) => !m)}>
-          <MoreVertical aria-hidden="true" />
-        </Button>
-        {menu && (
-          <div role="menu" className="absolute right-0 top-12 z-20 w-48 rounded-lg border bg-popover p-1 shadow-lg">
-            <button className={item} onClick={() => { setMenu(false); onRename(); }}>Rinomina</button>
-            <button className={item} onClick={() => { setMenu(false); onArchive(); }}>Archivia</button>
-            <button className={item + " text-destructive"} onClick={() => { setMenu(false); onTrash(); }}>Sposta nel cestino</button>
-          </div>
+    <header className="sticky top-0 z-10 shrink-0 bg-primary text-primary-foreground">
+      <div className="flex h-15 items-center gap-3 px-2 sm:px-4 lg:px-7">
+        <button type="button" aria-label="Apri le chat" onClick={onMenu} className={iconBtn + " lg:hidden"}>
+          <Menu aria-hidden="true" className="size-5" />
+        </button>
+        <h1 className="min-w-0 truncate text-base font-bold sm:text-lg">{title}</h1>
+        {summary.length > 0 && (
+          <p className="hidden min-w-0 truncate text-sm text-[#b7bcc1] xl:block">{summary.join("  ·  ")}</p>
         )}
+        <div ref={ref} className="relative ml-auto flex shrink-0 items-center">
+          <button type="button" className={iconBtn} aria-label="Condividi" disabled={!hasActive} onClick={onShare}>
+            <Share2 aria-hidden="true" className="size-[18px]" />
+          </button>
+          <button type="button" className={iconBtn} aria-label="Menu" aria-haspopup="menu" aria-expanded={menu}
+            disabled={!hasActive} onClick={() => setMenu((m) => !m)}>
+            <MoreVertical aria-hidden="true" className="size-[18px]" />
+          </button>
+          {menu && (
+            <div role="menu" className="absolute right-0 top-12 z-20 w-52 rounded-[4px] border bg-popover p-1 text-popover-foreground shadow-lg">
+              <button className={item} onClick={() => { setMenu(false); onRename(); }}>Rinomina</button>
+              <button className={item} onClick={() => { setMenu(false); onExport(); }}>Esporta in Markdown</button>
+              <button className={item} onClick={() => { setMenu(false); onArchive(); }}>Archivia</button>
+              <button className={item + " text-destructive"} onClick={() => { setMenu(false); onTrash(); }}>Sposta nel cestino</button>
+            </div>
+          )}
+        </div>
       </div>
+      {summary.length > 0 && (
+        <p className="truncate border-t border-white/10 px-4 py-2 text-[13px] text-[#b7bcc1] xl:hidden">{summary.join("  ·  ")}</p>
+      )}
     </header>
-  );
-}
-
-function InsightRail({ brief, packages, resultBatches, selectedResultBatchId, onSelectResultBatch, groups, selectedLocation, onSelectLocation, tab, onTab, searchMode }: {
-  brief: BriefData | null;
-  packages: PackageCardData[];
-  resultBatches: ResultBatch[];
-  selectedResultBatchId: string | null;
-  onSelectResultBatch: (id: string) => void;
-  groups: LocationGroup[];
-  selectedLocation: string | null;
-  onSelectLocation: (key: string) => void;
-  tab: Tab;
-  onTab: (t: Tab) => void;
-  searchMode?: SearchMode;
-}) {
-  const tabClass = (active: boolean) =>
-    active
-      ? "rounded-md bg-background px-2 py-1.5 text-primary shadow-sm"
-      : "rounded-md px-2 py-1.5 text-muted-foreground";
-
-  return (
-    <aside className="hidden h-full min-h-0 border-l bg-background/90 px-5 py-4 xl:flex xl:flex-col xl:gap-4">
-      <div className="grid shrink-0 grid-cols-2 rounded-lg bg-muted p-1 text-sm font-medium">
-        <button type="button" className={tabClass(tab === "brief")} onClick={() => onTab("brief")}>
-          Brief viaggio
-        </button>
-        <button type="button" className={tabClass(tab === "risultati")} onClick={() => onTab("risultati")}>
-          Risultati
-        </button>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {tab === "brief" && <BriefPanel brief={brief} />}
-        {tab === "risultati" && (
-          <ResultsPanel
-            packages={packages}
-            groups={groups}
-            selectedLocation={selectedLocation}
-            onSelectLocation={onSelectLocation}
-            searchMode={searchMode}
-            resultBatches={resultBatches}
-            selectedResultBatchId={selectedResultBatchId}
-            onSelectResultBatch={onSelectResultBatch}
-          />
-        )}
-      </div>
-    </aside>
   );
 }
 
@@ -274,18 +211,15 @@ export default function Page() {
   const [groups, setGroups] = useState<ChatGroup[]>([]);
   const [view, setView] = useState<View>("active");
   const [activeChatId, setActiveChatId] = useState<number | null>(null);
-  const [tab, setTab] = useState<Tab>("brief");
+  const [drawer, setDrawer] = useState(false);
   const [draft, setDraft] = useState("");
   const [shareTarget, setShareTarget] = useState<number | null>(null);
   const [groupDialog, setGroupDialog] = useState<{ open: boolean; mode: "create" | "rename"; id?: number; initial?: string }>({ open: false, mode: "create" });
   const [renameTarget, setRenameTarget] = useState<number | null>(null);
-  // Shared between the chat results area and the sidebar "Risultati" panel: which
-  // location's cards are shown when results span more than one destination.
+  // Which location's offers the departures board shows when results span more than one destination.
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [searchMode, setSearchMode] = useState<SearchMode>("flight_hotel");
   const [accommodationType, setAccommodationType] = useState<AccommodationType>("both");
-
-  const isMobile = useIsMobile();
 
   const {
     steps,
@@ -491,218 +425,120 @@ export default function Page() {
   const renameChat_ = chats.find((c) => c.id === renameTarget);
   const empty = messages.length === 0 && !sending;
 
-  // Group the (already ranked) packages by location. The selector + active-group
-  // logic only kicks in when results span more than one destination.
   const locationGroups = groupByLocation(packages);
-  const resolvedLocation = locationGroups.some((g) => g.key === selectedLocation)
-    ? selectedLocation
-    : locationGroups[0]?.key ?? null;
-  const activeGroup =
-    locationGroups.find((g) => g.key === resolvedLocation) ?? null;
-  // Cards shown in the chat carousel: the active location's up-to-10 when grouped,
-  // otherwise the full ranked list (single location → unchanged behaviour).
-  const chatItems = (locationGroups.length > 1 ? (activeGroup?.items ?? []) : packages).slice(0, 10);
   const effectiveSearchMode = brief?.search_mode ?? searchMode;
   const effectiveAccommodationType = brief?.accommodation_type ?? accommodationType;
   const resultTitle = effectiveSearchMode === "flight_only"
     ? "Voli"
     : effectiveSearchMode === "hotel_only"
       ? "Alloggi"
-      : "Volo + hotel";
+      : "Partenze";
   const composerPlaceholder = effectiveSearchMode === "flight_only"
     ? "Descrivi destinazione, date e budget del volo..."
     : effectiveSearchMode === "hotel_only"
       ? "Descrivi destinazione, date e budget del soggiorno..."
       : "Descrivi date, budget e stile del viaggio...";
+  const title = activeChat?.title ?? "Nuovo viaggio";
 
   return (
-    <main className="h-dvh overflow-hidden bg-background text-foreground">
-      {isMobile ? (
-        <MobileConsole
-          key={activeChatId ?? "new-trip"}
-          user={user}
-          chats={chats}
-          groups={groups}
-          view={view}
-          activeChatId={activeChatId}
-          actions={actions}
-          onNew={newTrip}
-          onView={setView}
-          onEmptyTrash={onEmptyTrash}
-          title={activeChat?.title ?? "Nuovo viaggio"}
+    <main className="grid min-h-dvh bg-background text-foreground lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <AppSidebar
+        user={user}
+        chats={chats}
+        groups={groups}
+        view={view}
+        activeChatId={activeChatId}
+        actions={actions}
+        onNew={newTrip}
+        onView={setView}
+        onNewGroup={() => setGroupDialog({ open: true, mode: "create" })}
+        onRenameGroup={(g) => setGroupDialog({ open: true, mode: "rename", id: g.id, initial: g.name })}
+        onDeleteGroup={removeGroup}
+        onEmptyTrash={onEmptyTrash}
+      />
+      <MobileDrawer
+        open={drawer}
+        onClose={() => setDrawer(false)}
+        user={user}
+        chats={chats}
+        groups={groups}
+        view={view}
+        activeChatId={activeChatId}
+        actions={actions}
+        onNew={newTrip}
+        onView={setView}
+        onEmptyTrash={onEmptyTrash}
+      />
+      <section className="flex min-h-dvh min-w-0 flex-col">
+        <ShellHeader
+          title={title}
+          brief={brief}
           hasActive={activeChatId !== null}
+          onMenu={() => setDrawer(true)}
           onShare={() => activeChatId !== null && setShareTarget(activeChatId)}
           onExport={() => exportMarkdown(activeChat?.title ?? "viaggio", messages, packages)}
           onRename={() => activeChatId !== null && setRenameTarget(activeChatId)}
           onArchive={() => activeChatId !== null && actions.onArchive(activeChatId)}
           onTrash={() => activeChatId !== null && actions.onTrash(activeChatId)}
-          messages={messages}
-          sending={sending}
-          onStop={cancel}
-          steps={steps}
-          error={error}
-          question={question}
-          draft={draft}
-          setDraft={setDraft}
-          handleSend={handleSend}
-          onPickEmpty={setDraft}
-          searchMode={effectiveSearchMode}
-          accommodationType={effectiveAccommodationType}
-          onSearchModeChange={setSearchMode}
-          onAccommodationTypeChange={setAccommodationType}
-          brief={brief}
-          packages={packages}
-          resultBatches={resultBatches}
-          selectedResultBatchId={selectedResultBatchId}
-          onSelectResultBatch={selectResultBatch}
-          chatItems={chatItems}
-          locationGroups={locationGroups}
-          selectedLocation={activeGroup?.key ?? null}
-          onSelectLocation={setSelectedLocation}
-          onExportExcel={() => exportPackagesXlsx(activeChat?.title ?? "viaggio", packages)}
         />
-      ) : (
-        <div className="grid h-full lg:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[20rem_minmax(0,1fr)_25rem]">
-          <AppSidebar
-            user={user}
-            chats={chats}
-            groups={groups}
-            view={view}
-            activeChatId={activeChatId}
-            actions={actions}
-            onNew={newTrip}
-            onView={setView}
-            onNewGroup={() => setGroupDialog({ open: true, mode: "create" })}
-            onRenameGroup={(g) => setGroupDialog({ open: true, mode: "rename", id: g.id, initial: g.name })}
-            onDeleteGroup={removeGroup}
-            onEmptyTrash={onEmptyTrash}
-          />
-          <section className="flex h-full min-h-0 min-w-0 flex-col">
-            <ShellHeader
-              title={activeChat?.title ?? "Nuovo viaggio"}
-              hasActive={activeChatId !== null}
-              onShare={() => activeChatId !== null && setShareTarget(activeChatId)}
-              onExport={() => exportMarkdown(activeChat?.title ?? "viaggio", messages, packages)}
-              onRename={() => activeChatId !== null && setRenameTarget(activeChatId)}
-              onArchive={() => activeChatId !== null && actions.onArchive(activeChatId)}
-              onTrash={() => activeChatId !== null && actions.onTrash(activeChatId)}
+        <div role="log" aria-label="Conversazione"
+          className="mx-auto flex w-full max-w-[112.5rem] flex-1 flex-col gap-6 px-3 py-5 sm:px-[clamp(1.5rem,3vw,3.5rem)] sm:py-8">
+          {empty && (
+            <EmptyState
+              onPick={setDraft}
+              mode={effectiveSearchMode}
+              accommodationType={effectiveAccommodationType}
+              onModeChange={setSearchMode}
+              onAccommodationTypeChange={setAccommodationType}
             />
-            <div className="travel-map-pattern min-h-0 flex-1 overflow-y-auto">
-              <div className="mx-auto flex w-full max-w-5xl flex-col px-4 py-6 md:px-8">
-                <div className="flex flex-1 flex-col gap-6">
-                  {empty && (
-                    <EmptyState
-                      onPick={setDraft}
-                      mode={effectiveSearchMode}
-                      accommodationType={effectiveAccommodationType}
-                      onModeChange={setSearchMode}
-                      onAccommodationTypeChange={setAccommodationType}
-                    />
-                  )}
-                  {messages.map((m, i) => (
-                    <MessageBubble key={`${m.role}-${i}`} role={m.role} content={m.content} createdAt={m.created_at} />
-                  ))}
-                  {sending && (
-                    <>
-                      <TypingBubble />
-                      <section className="rounded-lg border bg-card p-4 shadow-sm">
-                        <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                          <BriefcaseBusiness aria-hidden="true" />
-                          Agenti al lavoro
-                        </div>
-                        <AgentTimeline steps={steps} />
-                      </section>
-                    </>
-                  )}
-                  {packages.length > 0 && (
-                    <section className="flex flex-col gap-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <h2 className="text-base font-semibold">{resultTitle}</h2>
-                          <p className="text-sm text-muted-foreground">
-                            Pacchetti ordinati per valore e vincoli del brief.
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="gap-2"
-                            onClick={() => exportPackagesXlsx(activeChat?.title ?? "viaggio", packages)}
-                          >
-                            <FileSpreadsheet aria-hidden="true" className="size-4" />
-                            Esporta Excel
-                          </Button>
-                          <Badge variant="secondary">
-                            {locationGroups.length > 1
-                              ? `${chatItems.length} di ${packages.length} opzioni`
-                              : `${packages.length} opzioni`}
-                          </Badge>
-                        </div>
-                      </div>
-                      <ResultBatchSelector
-                        batches={resultBatches}
-                        selectedId={selectedResultBatchId}
-                        onSelect={selectResultBatch}
-                      />
-                      {locationGroups.length > 1 && activeGroup && (
-                        <LocationSelector
-                          groups={locationGroups}
-                          selected={activeGroup.key}
-                          onSelect={setSelectedLocation}
-                        />
-                      )}
-                      <PackageCarousel items={chatItems} />
-                    </section>
-                  )}
-                  {question && (
-                    <QuestionChips
-                      q={question}
-                      onAnswer={(v, opts) => handleSend(String(v), question.id, opts)}
-                    />
-                  )}
-                </div>
-                {error && (
-                  <div className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2 text-sm text-destructive">
-                    {error}
-                  </div>
-                )}
-              </div>
+          )}
+          {messages.map((m, i) => (
+            <MessageBubble key={`${m.role}-${i}`} role={m.role} content={m.content} createdAt={m.created_at} />
+          ))}
+          {sending && <AgentTimeline steps={steps} />}
+          {packages.length > 0 && (
+            <DepartureBoard
+              title={resultTitle}
+              packages={packages}
+              groups={locationGroups}
+              selectedLocation={selectedLocation}
+              onSelectLocation={setSelectedLocation}
+              resultBatches={resultBatches}
+              selectedResultBatchId={selectedResultBatchId}
+              onSelectResultBatch={selectResultBatch}
+              onExport={() => exportPackagesXlsx(activeChat?.title ?? "viaggio", packages)}
+            />
+          )}
+          {question && (
+            <QuestionChips
+              q={question}
+              onAnswer={(v, opts) => handleSend(String(v), question.id, opts)}
+            />
+          )}
+          {error && (
+            <div role="alert" className="rounded-[4px] border border-destructive/40 bg-card px-4 py-3 text-sm text-destructive">
+              {error}
             </div>
-            <div className="shrink-0 border-t bg-background/95 backdrop-blur">
-              <div className="mx-auto w-full max-w-5xl px-4 py-3 md:px-8">
-                <ChatComposer
-                  value={draft}
-                  onChange={setDraft}
-                  onSend={() => {
-                    const t = draft;
-                    setDraft("");
-                    handleSend(t);
-                  }}
-                  disabled={sending}
-                  sending={sending}
-                  onStop={cancel}
-                  placeholder={composerPlaceholder}
-                />
-              </div>
-            </div>
-          </section>
-          <InsightRail
-            brief={brief}
-            packages={packages}
-            resultBatches={resultBatches}
-            selectedResultBatchId={selectedResultBatchId}
-            onSelectResultBatch={selectResultBatch}
-            groups={locationGroups}
-            selectedLocation={activeGroup?.key ?? null}
-            onSelectLocation={setSelectedLocation}
-            tab={tab}
-            onTab={setTab}
-            searchMode={effectiveSearchMode}
-          />
+          )}
         </div>
-      )}
+        <div className="sticky bottom-0 bg-gradient-to-t from-background from-75% to-background/0 px-2 pb-3 pt-3 sm:px-[clamp(1.5rem,3vw,3.5rem)] sm:pb-5">
+          <div className="mx-auto w-full max-w-[105.5rem]">
+            <ChatComposer
+              value={draft}
+              onChange={setDraft}
+              onSend={() => {
+                const t = draft;
+                setDraft("");
+                handleSend(t);
+              }}
+              disabled={sending}
+              sending={sending}
+              onStop={cancel}
+              placeholder={composerPlaceholder}
+            />
+          </div>
+        </div>
+      </section>
       <ShareDialog chatId={shareTarget} open={shareTarget !== null} onClose={() => setShareTarget(null)} />
       <GroupDialog
         open={groupDialog.open}

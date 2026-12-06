@@ -1,4 +1,4 @@
-import { Heart, Palmtree, Waves } from "lucide-react";
+import { ArrowRight, Heart, Palmtree, Waves } from "lucide-react";
 import { TravelModeSelector } from "@/components/TravelModeSelector";
 import type { AccommodationType, SearchMode } from "@/lib/types";
 
@@ -79,17 +79,10 @@ export function EmptyState({
 }) {
   const copy = MODE_COPY[mode];
   return (
-    <section className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-6 py-6 text-center md:py-10">
-      <span className="grid size-14 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-        <Palmtree aria-hidden="true" />
-      </span>
-      <div className="flex max-w-2xl flex-col gap-3">
-        <h1 className="text-4xl font-semibold leading-tight tracking-normal md:text-5xl">
-          {copy.title}
-        </h1>
-        <p className="text-base text-muted-foreground md:text-lg">
-          {copy.description}
-        </p>
+    <section className="flex w-full max-w-4xl flex-col gap-7 py-4 md:py-10">
+      <div className="flex flex-col gap-2">
+        <h2 className="text-3xl font-bold leading-tight md:text-4xl">{copy.title}</h2>
+        <p className="text-base text-muted-foreground md:text-lg">{copy.description}</p>
       </div>
       <TravelModeSelector
         mode={mode}
@@ -97,20 +90,23 @@ export function EmptyState({
         onModeChange={onModeChange}
         onAccommodationTypeChange={onAccommodationTypeChange}
       />
-      <div className="grid w-full gap-3 md:grid-cols-3">
-        {EXAMPLES[mode].map((example) => (
-          <button
-            key={example.label}
-            type="button"
-            onClick={() => onPick(example.text)}
-            className="group flex min-h-24 flex-col gap-3 rounded-lg border bg-card p-4 text-left shadow-sm transition hover:border-primary/40 hover:shadow-md"
-          >
-            <span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
-              <example.icon aria-hidden="true" />
-            </span>
-            <span className="text-sm font-medium leading-5">{example.label}</span>
-          </button>
-        ))}
+      <div className="flex flex-col">
+        <h3 className="pb-2 text-xs font-semibold text-muted-foreground">Prova con</h3>
+        <ul className="border-t">
+          {EXAMPLES[mode].map((example) => (
+            <li key={example.label} className="border-b">
+              <button
+                type="button"
+                onClick={() => onPick(example.text)}
+                className="group flex w-full items-center gap-3 px-1 py-3.5 text-left transition-colors hover:bg-card"
+              >
+                <example.icon aria-hidden="true" className="size-4 text-muted-foreground" />
+                <span className="flex-1 text-[15px] font-semibold">{example.label}</span>
+                <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );

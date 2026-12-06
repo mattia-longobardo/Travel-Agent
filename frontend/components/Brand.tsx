@@ -2,31 +2,18 @@ import { cn } from "@/lib/utils";
 import { Logo } from "@/components/Logo";
 
 /**
- * The teal squircle badge holding the white plane mark — the same shape used for the
- * app icon / favicon. Reused across the sidebar, mobile header and the brand lockup.
+ * The wayfinding-yellow tile holding the ink plane mark — the same artwork used for the
+ * app icon / favicon. Reused in the rail, the mobile header and the login lockup.
  */
 export function TravelMark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "grid size-10 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm",
+        "grid size-8 shrink-0 place-items-center rounded-[3px] bg-sign text-primary",
         className,
       )}
     >
-      <Logo className="size-6" />
+      <Logo className="size-5" />
     </span>
-  );
-}
-
-/**
- * Horizontal logo lockup: the mark + the "Travel Agent" wordmark. Used where the brand
- * is presented on its own (e.g. the login screen).
- */
-export function BrandLockup({ className }: { className?: string }) {
-  return (
-    <div className={cn("flex items-center gap-3", className)}>
-      <TravelMark />
-      <span className="text-2xl font-semibold tracking-tight">Travel Agent</span>
-    </div>
   );
 }

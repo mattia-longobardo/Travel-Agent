@@ -44,3 +44,13 @@ test("single location returns one group", () => {
   expect(groups).toHaveLength(1);
   expect(groups[0].items).toHaveLength(2);
 });
+
+test("merges two airports of the same place into one group", () => {
+  const groups = groupByLocation([
+    pkg({ id: "1", dest_iata: "TFN", dest_name: "Tenerife" }),
+    pkg({ id: "2", dest_iata: "LPA", dest_name: "Gran Canaria" }),
+    pkg({ id: "3", dest_iata: "TFS", dest_name: "Tenerife" }),
+  ]);
+  expect(groups.map((g) => g.label)).toEqual(["Tenerife", "Gran Canaria"]);
+  expect(groups[0].items.map((i) => i.id)).toEqual(["1", "3"]);
+});

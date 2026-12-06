@@ -153,7 +153,7 @@ function ErrorsContent() {
   const pages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <main className="travel-map-pattern min-h-screen">
+    <main className="bg-background min-h-screen">
       <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 md:py-10">
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" variant="outline" size="icon" aria-label="Indietro" onClick={() => router.back()}>
@@ -203,7 +203,7 @@ function ErrorsContent() {
 
 export default function AdminErrors() {
   return (
-    <Suspense fallback={<main className="travel-map-pattern min-h-screen"><div className="p-10 text-center text-sm text-muted-foreground">Caricamento…</div></main>}>
+    <Suspense fallback={<main className="bg-background min-h-screen"><div className="p-10 text-center text-sm text-muted-foreground">Caricamento…</div></main>}>
       <ErrorsContent />
     </Suspense>
   );

@@ -7,8 +7,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-overpass), Arial, Helvetica, sans-serif;
+  --font-mono: var(--font-overpass-mono), ui-monospace, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -39,6 +39,15 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-sign: var(--sign);
+  --color-sign-hover: var(--sign-hover);
+  --color-board: var(--board);
+  --color-board-2: var(--board-2);
+  --color-board-rule: var(--board-rule);
+  --color-board-muted: var(--board-muted);
+  --color-flap-text: var(--flap-text);
+  --color-go: var(--go);
+  --color-go-ink: var(--go-ink);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -49,47 +58,54 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.18 0.03 245);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.03 245);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.03 245);
-  --primary: oklch(0.48 0.11 190);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.96 0.02 190);
-  --secondary-foreground: oklch(0.24 0.05 210);
-  --muted: oklch(0.97 0.01 220);
-  --muted-foreground: oklch(0.48 0.03 245);
-  --accent: oklch(0.97 0.03 35);
-  --accent-foreground: oklch(0.24 0.05 210);
-  --destructive: oklch(0.58 0.21 25);
-  --border: oklch(0.91 0.01 230);
-  --input: oklch(0.91 0.01 230);
-  --ring: oklch(0.58 0.11 190);
-  --chart-1: oklch(0.55 0.12 190);
-  --chart-2: oklch(0.68 0.15 32);
-  --chart-3: oklch(0.54 0.08 260);
-  --chart-4: oklch(0.72 0.1 140);
-  --chart-5: oklch(0.62 0.12 75);
-  /* Run outcomes: success and cancelled >= 3:1 on white, and >= 3:1 against the error series
-     stacked between them (relative luminance 0.25 / 0.04 / 0.26). */
-  --chart-success: oklch(0.62 0.1 185);
-  --chart-error: oklch(0.37 0.14 25);
-  --chart-cancelled: oklch(0.64 0.015 250);
-  --radius: 0.5rem;
-  --sidebar: oklch(0.985 0.006 210);
-  --sidebar-foreground: oklch(0.18 0.03 245);
-  --sidebar-primary: oklch(0.48 0.11 190);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.95 0.018 190);
-  --sidebar-accent-foreground: oklch(0.18 0.03 245);
-  --sidebar-border: oklch(0.91 0.01 230);
-  --sidebar-ring: oklch(0.58 0.11 190);
-  --travel-coral: oklch(0.68 0.18 30);
-  --travel-coral-dark: oklch(0.6 0.19 28);
-  --travel-coral-soft: oklch(0.95 0.04 32);
-  --travel-teal-soft: oklch(0.94 0.04 190);
+  /* "Segnaletica" palette: terminal greys, ink, wayfinding yellow, departures board. */
+  --background: #edeeee;
+  --foreground: #121416;
+  --card: #ffffff;
+  --card-foreground: #121416;
+  --popover: #ffffff;
+  --popover-foreground: #121416;
+  --primary: #121416;
+  --primary-foreground: #ffffff;
+  --secondary: #e4e6e7;
+  --secondary-foreground: #121416;
+  --muted: #e4e6e7;
+  --muted-foreground: #5c636a;
+  --accent: #e4e6e7;
+  --accent-foreground: #121416;
+  --destructive: #b8362c;
+  --border: #dcdfe1;
+  --input: #b9bec2;
+  --ring: #121416;
+  --chart-1: #121416;
+  --chart-2: #b8362c;
+  --chart-3: #5c636a;
+  --chart-4: #17804a;
+  --chart-5: #8a6d00;
+  /* Run outcomes: each >= 3:1 on white; adjacent stacked series keep the 1px white divider. */
+  --chart-success: #121416;
+  --chart-error: #b8362c;
+  --chart-cancelled: #7d848b;
+  --radius: 0.1875rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #121416;
+  --sidebar-primary: #121416;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #edeeee;
+  --sidebar-accent-foreground: #121416;
+  --sidebar-border: #dcdfe1;
+  --sidebar-ring: #121416;
+  --sign: #ffcd00;
+  --sign-hover: #ffd633;
+  --board: #141618;
+  --board-2: #1b1e21;
+  --board-rule: #262a2e;
+  --board-muted: #9aa0a6;
+  --flap-a: #2c3034;
+  --flap-b: #26292d;
+  --flap-text: #f2efe6;
+  --go: #6fd08c;
+  --go-ink: #17804a;
 }
 
 @layer base {
@@ -101,32 +117,56 @@
   }
   html {
     @apply font-sans;
-    font-family: var(--font-geist-sans, Arial), Arial, Helvetica, sans-serif;
   }
 }
 
 body {
   background: var(--background);
-  font-family: var(--font-geist-sans, Arial), Arial, Helvetica, sans-serif;
 }
 
-.travel-map-pattern {
-  background-color: var(--background);
-  background-image:
-    url("data:image/svg+xml,%3Csvg width='260' height='260' viewBox='0 0 260 260' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%230f8f8f' stroke-opacity='.07' stroke-width='1'%3E%3Cpath d='M22 78c38-40 88-40 124 0s78 38 104 6'/%3E%3Cpath d='M0 118c50-48 110-46 154 0s76 40 106 12'/%3E%3Cpath d='M18 172c40-36 94-34 132 4s76 38 112 2'/%3E%3Cpath d='M58 30c24-18 54-18 78 0s44 18 66 4'/%3E%3Cpath d='M52 220c26-20 66-20 94 0s54 20 82 0'/%3E%3C/g%3E%3C/svg%3E");
-  background-position: center top;
+/* Split-flap cell of the departures board; one staggered flip on load is the only page motion. */
+.flap-cell {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: calc(var(--fs, 14px) * 0.82);
+  height: calc(var(--fs, 14px) * 1.38);
+  border-radius: 2px;
+  background: linear-gradient(var(--flap-a) 0 50%, var(--flap-b) 50% 100%);
+  animation: flap-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--d, 0) * 16ms);
+}
+.flap-cell::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 0.5px) 0 auto;
+  height: 1px;
+  background: rgb(0 0 0 / 0.6);
+}
+@keyframes flap-in {
+  from { transform: rotateX(-90deg); }
+  to { transform: rotateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flap-cell { animation: none; }
 }
 
-.travel-destination-thumb {
-  background-image: url("/travel/azores-lagoon.png");
-  background-position: center;
-  background-size: cover;
+/* Departures board columns: stacked on narrow boards, one line per offer when there is room. */
+.board-row {
+  grid-template-areas: "dest price" "hotel hotel" "leg state";
+  grid-template-columns: minmax(0, 1fr) auto;
 }
-
-.travel-destination-thumb[data-destination="cheapest"] {
-  background-image: url("/travel/canary-coast.png");
+@container (min-width: 720px) {
+  .board-row {
+    grid-template-areas: "dest hotel leg price state";
+    grid-template-columns: 172px minmax(0, 1.6fr) minmax(130px, 0.8fr) 84px 140px;
+  }
+  .board-head { display: grid; }
 }
-
-.travel-destination-thumb[data-destination="upgrade"] {
-  background-image: url("/travel/lisbon-river.png");
+@container (min-width: 1000px) {
+  .board-row {
+    grid-template-areas: "dest hotel dates leg price state";
+    grid-template-columns: 172px minmax(0, 1.6fr) minmax(110px, 0.6fr) minmax(140px, 0.8fr) 84px 140px;
+  }
+  .board-dates { display: block; }
 }

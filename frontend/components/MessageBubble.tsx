@@ -11,24 +11,27 @@ export function formatStamp(iso?: string): string {
 export function MessageBubble({ role, content, createdAt }: { role: "user" | "assistant"; content: string; createdAt?: string }) {
   const isUser = role === "user";
   const stamp = formatStamp(createdAt);
-  return (
-    <div className={isUser ? "flex min-w-0 flex-col items-end" : "flex justify-start gap-3"}>
-      {!isUser && (
-        <span className="mt-1 hidden size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm sm:grid">
-          <Logo className="size-5" />
-        </span>
-      )}
-      <div className={isUser ? "flex min-w-0 flex-col items-end" : "flex min-w-0 flex-col items-start"}>
-        <div
-          className={
-            isUser
-              ? "max-w-[min(42rem,88%)] rounded-lg bg-primary/10 px-4 py-3 text-sm leading-6 text-foreground ring-1 ring-primary/15 break-words"
-              : "max-w-[min(46rem,92%)] rounded-lg bg-card px-4 py-3 text-sm leading-6 text-card-foreground shadow-sm ring-1 ring-border break-words"
-          }
-        >
-          {isUser ? content : <Markdown>{content}</Markdown>}
+  if (isUser) {
+    return (
+      <div className="flex min-w-0 flex-col items-end">
+        <div className="max-w-[min(42.5rem,92%)] break-words rounded-[4px] border bg-card px-4 py-3 text-[15px] leading-6">
+          {content}
         </div>
-        {stamp && <time className="mt-1 px-1 text-[11px] text-muted-foreground">{stamp}</time>}
+        {stamp && <time className="mt-1 px-1 text-xs text-muted-foreground">{stamp}</time>}
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex items-center gap-2.5 text-sm">
+        <span className="grid size-6 place-items-center rounded-[3px] bg-sign text-primary">
+          <Logo className="size-4" />
+        </span>
+        <span className="font-bold">Agente</span>
+        {stamp && <time className="text-muted-foreground">{stamp}</time>}
+      </div>
+      <div className="max-w-[72ch] break-words pl-[2.125rem] text-[15px] leading-6 sm:text-base sm:leading-[1.6]">
+        <Markdown>{content}</Markdown>
       </div>
     </div>
   );

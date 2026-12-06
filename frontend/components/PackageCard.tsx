@@ -1,14 +1,5 @@
 import { safeHref } from "@/lib/utils";
-import Image from "next/image";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, ArrowRight, Hotel, House, Plane, Star } from "lucide-react";
+import { AlertTriangle, ExternalLink } from "lucide-react";
 import type { PackageCardData } from "@/lib/types";
 import {
   AccommodationViewButton,
@@ -22,20 +13,6 @@ const BADGE_LABEL: Record<string, string> = {
   upgrade: "Upgrade",
 };
 
-const DESTINATION_IMAGES = [
-  { pattern: /azzorre|azores|ponta|pdl|sao|são/i, src: "/travel/azores-lagoon.png" },
-  { pattern: /canarie|canary|tenerife|gran canaria|lanzarote|fuerteventura|tfs|lpa|ace|fue/i, src: "/travel/canary-coast.png" },
-  { pattern: /baleari|maiorca|mallorca|palma|pmi|minorca|ibiza|grecia|greece|rodi|rho|creta|crete|sicil|sardegn|mare|spiagg|beach/i, src: "/travel/canary-coast.png" },
-  { pattern: /lisbona|lisbon|opo|porto|portogallo|madeira|funchal|fnc/i, src: "/travel/lisbon-river.png" },
-];
-
-function imageForDestination(destination: string) {
-  return (
-    DESTINATION_IMAGES.find((item) => item.pattern.test(destination))?.src ||
-    "/travel/azores-lagoon.png"
-  );
-}
-
 function isRemote(url?: string | null): url is string {
   return !!url && /^https?:\/\//.test(url);
 }
@@ -47,27 +24,22 @@ function formatDay(iso?: string | null): string {
   return d.toLocaleDateString("it-IT", { day: "2-digit", month: "short" });
 }
 
-function formatDateRange(from?: string | null, to?: string | null): string {
+export function formatDateRange(from?: string | null, to?: string | null): string {
   const a = formatDay(from);
   const b = formatDay(to);
   if (a && b) return `${a} – ${b}`;
   return a || b;
 }
 
-function badgeClass(badge: PackageCardData["badge"]) {
-  if (badge === "upgrade") {
-    return "bg-[var(--travel-coral)] text-white";
-  }
-  if (badge === "cheapest") {
-    return "bg-secondary text-secondary-foreground";
-  }
-  return "bg-primary text-primary-foreground";
-}
-
+/**
+ * Detail of the selected offer, opened inside its departures-board row: photo (only the
+ * provider's own photo, never a stock image), facts, the agent's reason and the booking actions.
+ */
 export function PackageCard({ data }: { data: PackageCardData }) {
   const price = Math.round(data.price_per_person).toLocaleString("it-IT");
+  const total = Math.round(data.price_total).toLocaleString("it-IT");
+  const currency = data.currency === "EUR" ? "€" : data.currency;
   const remote = isRemote(data.image_url);
-  const fallback = imageForDestination(data.destination);
   const dateRange = formatDateRange(data.date_from, data.date_to);
   const accommodation = accommodationLabel(data);
   const warnings = accommodationWarnings(data);
@@ -98,125 +70,91 @@ export function PackageCard({ data }: { data: PackageCardData }) {
     isSeparate &&
     typeof data.flight_pp === "number" &&
     typeof data.hotel_pp === "number";
-
-  const AccommodationIcon = accommodation === "Casa" ? House : Hotel;
+  const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-[3px] bg-sign px-5 text-sm font-bold text-primary transition-colors hover:bg-sign-hover";
+  const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-[3px] px-4 text-sm font-semibold text-flap-text ring-1 ring-inset ring-white/25 transition-colors hover:bg-white/5";
+  const unavailable = "inline-flex min-h-11 items-center justify-center rounded-[3px] px-4 text-sm text-board-muted ring-1 ring-inset ring-white/10";
 
   return (
-    <Card className="flex w-[22rem] shrink-0 flex-col gap-0 overflow-hidden rounded-lg border bg-card py-0 shadow-sm">
-      <div className="relative aspect-[16/9] shrink-0 overflow-hidden">
-        {remote ? (
-          // The offer's own photo: an arbitrary remote URL, so render directly (no
-          // next/image optimizer/remote-pattern config, no open-proxy surface).
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={data.image_url as string}
-            alt={data.destination}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        ) : (
-          <Image src={fallback} alt={data.destination} fill sizes="352px" className="object-cover" />
-        )}
-        {data.badge && (
-          <Badge className={`absolute left-3 top-3 ${badgeClass(data.badge)}`}>
-            {BADGE_LABEL[data.badge]}
-          </Badge>
-        )}
-      </div>
-      <CardHeader className="shrink-0 gap-1.5 pt-4">
-        <CardTitle className="min-w-0 break-words text-base font-semibold leading-tight">
-          {data.destination}
-        </CardTitle>
-        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-          <span className="text-xl font-semibold leading-none">
-            {price} {data.currency}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            a persona{priceScope}
-          </span>
-        </div>
-        {showBreakdown ? (
-          <div className="text-xs text-muted-foreground">
-            Volo {Math.round(data.flight_pp as number)}€ · {accommodation} {Math.round(data.hotel_pp as number)}€ a persona
-          </div>
-        ) : null}
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-3 pt-3">
-        <div className="grid gap-2 text-sm">
-          {!isFlightOnly && (
-            <div className="flex min-w-0 items-start gap-2 text-muted-foreground">
-              <AccommodationIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              <span className="min-w-0 break-words">
-                {data.hotel_name || (accommodation === "Casa" ? "Casa selezionata" : "Hotel selezionato")}
-                {data.hotel_stars ? ` · ${data.hotel_stars} stelle` : ""}
-                {data.hotel_rating ? ` · ${data.hotel_rating}` : ""}
-              </span>
-            </div>
-          )}
-          {!isHotelOnly && (
-            <div className="flex min-w-0 items-start gap-2 text-muted-foreground">
-              <Plane aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              <span className="min-w-0 break-words">
-                {flightLine || (isFlightOnly ? "Volo" : "Volo incluso")}
-              </span>
-            </div>
-          )}
-          <div className="flex min-w-0 items-start gap-2 text-muted-foreground">
-            <Star aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            <span className="min-w-0 break-words">
-              {isFlightOnly ? "Andata e ritorno" : `${data.nights} notti`}
-              {dateRange ? ` · ${dateRange}` : ""}
+    <div className="grid gap-5 text-flap-text md:grid-cols-[minmax(10rem,16rem)_minmax(0,1fr)_auto]">
+      {remote ? (
+        // The offer's own photo: an arbitrary remote URL, so render directly (no
+        // next/image optimizer/remote-pattern config, no open-proxy surface).
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={data.image_url as string} alt={data.destination}
+          className="aspect-[16/10] w-full rounded-[2px] object-cover" />
+      ) : null}
+      <div className={"flex min-w-0 flex-col gap-1.5" + (remote ? "" : " md:col-span-2")}>
+        {data.badge && <span className="text-xs font-semibold text-sign">{BADGE_LABEL[data.badge]}</span>}
+        <h3 className="min-w-0 break-words text-lg font-bold leading-6 text-white">{data.destination}</h3>
+        {!isFlightOnly && (
+          <p className="min-w-0 text-sm text-board-muted">
+            <span className="break-words">
+              {data.hotel_name || (accommodation === "Casa" ? "Casa selezionata" : "Hotel selezionato")}
+              {data.hotel_stars ? ` · ${data.hotel_stars} stelle` : ""}
+              {data.hotel_rating ? ` · ${data.hotel_rating}` : ""}
             </span>
-          </div>
-        </div>
+          </p>
+        )}
+        {!isHotelOnly && (
+          <p className="min-w-0 text-sm text-board-muted">
+            <span className="break-words">{flightLine || (isFlightOnly ? "Volo" : "Volo incluso")}</span>
+          </p>
+        )}
+        <p className="text-sm text-board-muted">
+          {isFlightOnly ? "Andata e ritorno" : `${data.nights} notti`}
+          {dateRange ? ` · ${dateRange}` : ""}
+        </p>
         {warnings.length > 0 ? (
-          <ul className="flex flex-col gap-1 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
+          <ul className="mt-1 flex flex-col gap-1 text-sm text-sign">
             {warnings.map((w) => (
               <li key={w} className="flex items-start gap-1.5">
-                <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 <span className="break-words">{w}</span>
               </li>
             ))}
           </ul>
         ) : null}
-        {data.reason ? (
-          <p className="flex-1 break-words text-sm leading-6 text-muted-foreground">
-            {data.reason}
-          </p>
-        ) : null}
-      </CardContent>
-      <CardFooter className="mt-auto shrink-0 flex-col gap-2 border-t bg-muted/40 p-3">
-        {hasDualCtas ? (
-          <div className="flex w-full gap-2">
-            {hotelHref ? (
-              <a href={hotelHref} target="_blank" rel="noopener noreferrer"
-                className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--travel-coral)] px-3 text-sm font-medium text-white transition hover:bg-[var(--travel-coral-dark)]">
-                Prenota {accommodation.toLowerCase()}
-              </a>
-            ) : (
-              <span className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg bg-muted px-3 text-sm text-muted-foreground">Alloggio non disponibile</span>
-            )}
-            {flightHref ? (
-              <a href={flightHref} target="_blank" rel="noopener noreferrer"
-                className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--travel-coral)] px-3 text-sm font-medium text-[var(--travel-coral)] transition hover:bg-[var(--travel-coral)]/10">
-                Prenota volo
-              </a>
-            ) : (
-              <span className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg border px-3 text-sm text-muted-foreground">Volo non disponibile</span>
-            )}
-          </div>
-        ) : bookingHref ? (
-          <a href={bookingHref} target="_blank" rel="noopener noreferrer"
-            className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[var(--travel-coral)] px-3 text-sm font-medium text-white transition hover:bg-[var(--travel-coral-dark)]">
-            {isFlightOnly ? "Prenota volo" : isHotelOnly ? `Prenota ${accommodation.toLowerCase()}` : "Vai all'offerta"}
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </a>
-        ) : (
-          <span className="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-muted px-3 text-sm text-muted-foreground">
-            Offerta non disponibile
-          </span>
-        )}
-        {!isFlightOnly && <AccommodationViewButton data={data} />}
-      </CardFooter>
-    </Card>
+        {data.reason ? <p className="mt-2 max-w-[60ch] break-words text-sm leading-6 text-[#d3d6d9]">{data.reason}</p> : null}
+      </div>
+      <div className="flex flex-col gap-3 md:items-end">
+        <div className="md:text-right">
+          <div className="text-2xl font-bold leading-none text-white">{price} {currency}</div>
+          <div className="mt-1 text-xs text-board-muted">a persona{priceScope}</div>
+          {showBreakdown ? (
+            <div className="mt-1 text-xs text-board-muted">
+              Volo {Math.round(data.flight_pp as number)}€ · {accommodation} {Math.round(data.hotel_pp as number)}€ a persona
+            </div>
+          ) : (
+            <div className="mt-1 text-xs text-board-muted">{total} {currency} in totale</div>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2 md:justify-end">
+          {!isFlightOnly && <AccommodationViewButton data={data} />}
+          {hasDualCtas ? (
+            <>
+              {flightHref ? (
+                <a href={flightHref} target="_blank" rel="noopener noreferrer" className={secondary}>Prenota volo</a>
+              ) : (
+                <span className={unavailable}>Volo non disponibile</span>
+              )}
+              {hotelHref ? (
+                <a href={hotelHref} target="_blank" rel="noopener noreferrer" className={primary}>
+                  Prenota {accommodation.toLowerCase()}
+                </a>
+              ) : (
+                <span className={unavailable}>Alloggio non disponibile</span>
+              )}
+            </>
+          ) : bookingHref ? (
+            <a href={bookingHref} target="_blank" rel="noopener noreferrer" className={primary}>
+              {isFlightOnly ? "Prenota volo" : isHotelOnly ? `Prenota ${accommodation.toLowerCase()}` : "Vai all'offerta"}
+              <ExternalLink aria-hidden="true" className="size-4" />
+            </a>
+          ) : (
+            <span className={unavailable}>Offerta non disponibile</span>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

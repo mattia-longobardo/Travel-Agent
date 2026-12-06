@@ -39,11 +39,11 @@ export function TravelModeSelector({
   return (
     <div className="flex w-full flex-col gap-4">
       <div>
-        <p className="mb-2 text-left text-sm font-semibold">Cosa vuoi cercare?</p>
+        <p className="mb-2 text-left text-xs font-semibold text-muted-foreground">Cosa vuoi cercare?</p>
         <div
           role="tablist"
           aria-label="Tipo di ricerca"
-          className="grid grid-cols-3 gap-2 rounded-xl bg-muted/80 p-1.5"
+          className="grid grid-cols-3 gap-1 rounded-[4px] border bg-card p-1"
         >
           {MODES.map(({ value, label, description, icon: Icon }) => {
             const active = mode === value;
@@ -55,15 +55,15 @@ export function TravelModeSelector({
                 aria-selected={active}
                 onClick={() => onModeChange(value)}
                 className={
-                  "flex min-h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-center transition " +
+                  "flex min-h-18 min-w-0 flex-col items-center justify-center gap-1 rounded-[3px] px-2 py-2 text-center transition-colors " +
                   (active
-                    ? "bg-background text-primary shadow-sm ring-1 ring-primary/20"
-                    : "text-muted-foreground hover:bg-background/70 hover:text-foreground")
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground")
                 }
               >
                 <Icon aria-hidden="true" className="size-5 shrink-0" />
                 <span className="text-xs font-semibold sm:text-sm">{label}</span>
-                <span className="hidden text-[11px] leading-tight text-muted-foreground sm:block">
+                <span className="hidden text-[11px] leading-tight opacity-75 sm:block">
                   {description}
                 </span>
               </button>
@@ -73,9 +73,9 @@ export function TravelModeSelector({
       </div>
 
       {mode !== "flight_only" && (
-        <fieldset className="rounded-xl border bg-card p-3 text-left">
-          <legend className="px-1 text-sm font-semibold">Tipo di alloggio</legend>
-          <div role="radiogroup" aria-label="Tipo di alloggio" className="mt-1 grid grid-cols-3 gap-2">
+        <fieldset className="text-left">
+          <legend className="mb-2 text-xs font-semibold text-muted-foreground">Tipo di alloggio</legend>
+          <div role="radiogroup" aria-label="Tipo di alloggio" className="grid grid-cols-3 gap-2">
             {ACCOMMODATIONS.map(({ value, label, description, icon: Icon }) => {
               const active = accommodationType === value;
               return (
@@ -86,15 +86,15 @@ export function TravelModeSelector({
                   aria-checked={active}
                   onClick={() => onAccommodationTypeChange(value)}
                   className={
-                    "flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-center transition " +
+                    "flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-[3px] border bg-card px-2 py-2 text-center transition-colors " +
                     (active
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-background text-muted-foreground hover:border-primary/40")
+                      ? "border-foreground text-foreground shadow-[inset_0_0_0_1px_var(--foreground)]"
+                      : "border-border text-muted-foreground hover:border-foreground/50")
                   }
                 >
                   <Icon aria-hidden="true" className="size-4" />
                   <span className="text-xs font-semibold sm:text-sm">{label}</span>
-                  <span className="hidden text-[10px] leading-tight text-muted-foreground sm:block">
+                  <span className="hidden text-[11px] leading-tight text-muted-foreground sm:block">
                     {description}
                   </span>
                 </button>

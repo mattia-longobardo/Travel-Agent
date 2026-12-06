@@ -30,7 +30,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="travel-map-pattern min-h-screen">
+    <main className="bg-background min-h-screen">
       <div className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-6 md:py-10">
         <div className="flex items-center gap-3">
           <Button type="button" variant="outline" size="icon" aria-label="Indietro" onClick={() => router.push("/")}>

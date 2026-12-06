@@ -30,12 +30,12 @@ export function AccountMenu({ user }: { user: Me | null }) {
   }
 
   return (
-    <div ref={ref} className="relative flex items-center gap-3 border-t pt-4">
-      <span className="grid size-9 place-items-center rounded-lg bg-[var(--travel-coral-soft)] text-sm font-semibold text-[var(--travel-coral)]">
+    <div ref={ref} className="relative mt-2 flex items-center gap-3 border-t px-2 pt-3">
+      <span className="grid size-8 place-items-center rounded-[3px] bg-accent text-xs font-bold">
         {initials(user?.username)}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium">{user?.username ?? "—"}</div>
+        <div className="truncate text-sm font-semibold">{user?.username ?? "—"}</div>
         <div className="truncate text-xs text-muted-foreground">{user?.email ?? ""}</div>
       </div>
       <Button type="button" variant="ghost" size="icon-sm" aria-label="Account"

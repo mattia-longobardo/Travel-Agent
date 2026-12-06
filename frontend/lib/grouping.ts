@@ -29,15 +29,18 @@ function locationLabel(p: PackageCardData): string {
 }
 
 // Group packages by location, preserving first-seen order of both groups and items.
+// Two airports of the same place (Tenerife TFN and TFS) share one group: same label, one tab.
 export function groupByLocation(packages: PackageCardData[]): LocationGroup[] {
   const order: string[] = [];
   const map = new Map<string, LocationGroup>();
+  const byLabel = new Map<string, LocationGroup>();
   for (const p of packages) {
     const key = locationKey(p);
-    let group = map.get(key);
+    let group = map.get(key) ?? byLabel.get(locationLabel(p).toLowerCase());
     if (!group) {
       group = { key, label: locationLabel(p), items: [] };
       map.set(key, group);
+      byLabel.set(group.label.toLowerCase(), group);
       order.push(key);
     }
     group.items.push(p);

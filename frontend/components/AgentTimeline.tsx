@@ -30,47 +30,42 @@ export function AgentTimeline({ steps }: { steps: AgentStep[] }) {
   steps.forEach((s) => latest.set(s.agent, s));
 
   return (
-    <div className="flex flex-col gap-2">
-      {[...latest.values()].map((s) => (
-        <motion.div
-          key={s.agent}
-          data-testid={`step-${s.agent}`}
-          data-status={s.status}
-          initial={{ opacity: 0, x: -8 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border bg-background px-3 py-2 text-sm"
-        >
-          <span
-            className={cn(
-              "grid size-8 place-items-center rounded-lg",
-              s.status === "done" && "bg-primary/10 text-primary",
-              s.status === "running" && "bg-[var(--travel-coral-soft)] text-[var(--travel-coral)]",
-              s.status === "error" && "bg-destructive/10 text-destructive"
-            )}
-          >
-            {(() => {
-              const Icon = AGENT_ICON[s.agent] || Brain;
-              return <Icon aria-hidden="true" />;
-            })()}
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate font-medium text-foreground">{s.label}</span>
-            <span className="block text-xs text-muted-foreground">{s.agent}</span>
-          </span>
-          <span
-            className={cn(
-              "grid size-7 place-items-center rounded-md",
-              s.status === "done" && "bg-primary text-primary-foreground",
-              s.status === "running" && "bg-secondary text-secondary-foreground",
-              s.status === "error" && "bg-destructive/10 text-destructive"
-            )}
-          >
-            {s.status === "done" && <Check aria-hidden="true" />}
-            {s.status === "running" && <Clock3 aria-hidden="true" />}
-            {s.status === "error" && <CircleAlert aria-hidden="true" />}
-          </span>
-        </motion.div>
-      ))}
-    </div>
+    <section aria-label="Agenti al lavoro" className="flex flex-col gap-3">
+      <div role="status" aria-label="Sto elaborando" className="flex items-center gap-2.5 text-sm">
+        <span className="grid size-6 place-items-center rounded-[3px] bg-sign text-primary">
+          <Sparkles aria-hidden="true" className="size-3.5" />
+        </span>
+        <span className="font-bold">Agente</span>
+        <span className="text-muted-foreground">sta cercando…</span>
+      </div>
+      <ol className="flex flex-col gap-1.5 pl-[2.125rem]">
+        {[...latest.values()].map((s) => {
+          const Icon = AGENT_ICON[s.agent] || Brain;
+          return (
+            <motion.li
+              key={s.agent}
+              data-testid={`step-${s.agent}`}
+              data-status={s.status}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="flex items-center gap-2.5 text-sm"
+            >
+              <span className={cn(
+                "grid size-5 place-items-center",
+                s.status === "done" && "text-go-ink",
+                s.status === "running" && "text-foreground",
+                s.status === "error" && "text-destructive",
+              )}>
+                {s.status === "done" && <Check aria-hidden="true" className="size-4" />}
+                {s.status === "running" && <Clock3 aria-hidden="true" className="size-4 motion-safe:animate-pulse" />}
+                {s.status === "error" && <CircleAlert aria-hidden="true" className="size-4" />}
+              </span>
+              <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+              <span className={s.status === "done" ? "text-muted-foreground" : "font-semibold"}>{s.label}</span>
+            </motion.li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

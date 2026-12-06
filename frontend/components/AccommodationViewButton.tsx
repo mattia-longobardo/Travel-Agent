@@ -78,13 +78,7 @@ export function accommodationDetailHref(data: PackageCardData): string | undefin
   return withCardContext("/stays/overview", data, kind);
 }
 
-export function AccommodationViewButton({
-  data,
-  compact = false,
-}: {
-  data: PackageCardData;
-  compact?: boolean;
-}) {
+export function AccommodationViewButton({ data }: { data: PackageCardData }) {
   const href = accommodationDetailHref(data);
   if (!href) return null;
   const label = accommodationLabel(data);
@@ -95,14 +89,11 @@ export function AccommodationViewButton({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={
-        "inline-flex w-full items-center justify-center gap-2 rounded-lg border-2 border-primary bg-background font-semibold text-primary shadow-sm transition hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring " +
-        (compact ? "min-h-10 px-2 text-xs" : "min-h-11 px-4 text-sm")
-      }
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[3px] px-4 text-sm font-semibold text-flap-text ring-1 ring-inset ring-white/25 transition-colors hover:bg-white/5"
     >
-      <Icon aria-hidden="true" className={compact ? "size-3.5" : "size-4"} />
+      <Icon aria-hidden="true" className="size-4" />
       Vedi {label}
-      <ExternalLink aria-hidden="true" className={compact ? "size-3" : "size-3.5"} />
+      <ExternalLink aria-hidden="true" className="size-3.5" />
     </a>
   );
 }

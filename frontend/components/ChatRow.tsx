@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { MessageCircle, MoreVertical } from "lucide-react";
+import { MoreVertical } from "lucide-react";
 import type { ChatGroup, ChatSummary } from "@/lib/types";
 
 export function ChatRow({ chat, active, groups, onSelect, onArchive, onTrash, onRestore, onDeleteForever, onShare, onMove, onRename }: {
@@ -17,16 +17,15 @@ export function ChatRow({ chat, active, groups, onSelect, onArchive, onTrash, on
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, []);
-  const item = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent";
+  const item = "flex w-full items-center gap-2 rounded-[3px] px-2 py-1.5 text-left text-sm hover:bg-accent";
   return (
-    <div ref={ref} className="group relative grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-2 transition hover:bg-sidebar-accent data-[active=true]:bg-primary/10" data-active={active || undefined}>
-      <span className="grid size-8 place-items-center rounded-lg bg-background text-muted-foreground ring-1 ring-border group-data-[active=true]:bg-primary group-data-[active=true]:text-primary-foreground"><MessageCircle aria-hidden /></span>
-      <button type="button" onClick={() => onSelect(chat.id)} className="min-w-0 text-left">
-        <span className="block truncate text-sm font-medium">{chat.title}</span>
+    <div ref={ref} className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-[3px] py-1 pl-2 pr-1 transition-colors hover:bg-sidebar-accent data-[active=true]:bg-sidebar-accent data-[active=true]:shadow-[inset_3px_0_0_var(--sign)]" data-active={active || undefined}>
+      <button type="button" onClick={() => onSelect(chat.id)} className="min-w-0 py-1 text-left">
+        <span className="block truncate text-sm font-semibold">{chat.title}</span>
       </button>
-      <button type="button" aria-label="Azioni chat" onClick={() => setOpen((o) => !o)} className="rounded-md p-1 text-muted-foreground hover:bg-accent"><MoreVertical aria-hidden className="size-4" /></button>
+      <button type="button" aria-label="Azioni chat" onClick={() => setOpen((o) => !o)} className="rounded-[3px] p-1 text-muted-foreground opacity-60 hover:bg-accent hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"><MoreVertical aria-hidden className="size-4" /></button>
       {open && (
-        <div role="menu" className="absolute right-0 top-10 z-20 w-52 rounded-lg border bg-popover p-1 shadow-lg">
+        <div role="menu" className="absolute right-0 top-10 z-20 w-52 rounded-[4px] border bg-popover p-1 shadow-lg">
           {chat.status === "active" && <>
             <button className={item} onClick={() => { setOpen(false); onRename(chat.id); }}>Rinomina</button>
             <button className={item} onClick={() => { setOpen(false); onShare(chat.id); }}>Condividi</button>

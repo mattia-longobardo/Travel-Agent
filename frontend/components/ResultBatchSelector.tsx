@@ -18,12 +18,12 @@ export function ResultBatchSelector({ batches, selectedId, onSelect, className =
 
   return (
     <label className={`flex min-w-0 flex-col gap-1.5 ${className}`}>
-      <span className="text-xs font-medium text-muted-foreground">Cronologia risultati</span>
+      <span className="text-xs font-semibold text-board-muted">Cronologia risultati</span>
       <select
         aria-label="Seleziona una ricerca precedente"
         value={selectedId ?? batches.at(-1)?.id ?? ""}
         onChange={(event) => onSelect(event.target.value)}
-        className="min-h-10 w-full rounded-lg border bg-background px-3 text-sm font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+        className="min-h-10 w-full rounded-[3px] border border-board-rule bg-board-2 px-3 text-sm font-semibold text-flap-text outline-none focus-visible:ring-2 focus-visible:ring-sign"
       >
         {batches.map((batch, index) => {
           const count = batch.packages.length;

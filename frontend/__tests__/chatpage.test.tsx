@@ -46,12 +46,16 @@ test("empty state shows example prompts", () => {
   expect((screen.getByPlaceholderText(/descrivi date/i) as HTMLInputElement).value).toMatch(/Azzorre|Canarie/i);
 });
 
-test("desktop insight rail does not expose the Agents tab", () => {
-  vi.spyOn(uc, "useChat").mockReturnValue(base as unknown as ReturnType<typeof uc.useChat>);
+test("header shows the trip brief instead of a side panel", () => {
+  vi.spyOn(uc, "useChat").mockReturnValue({
+    ...base,
+    brief: { destination_hint: "Canarie", date_from: null, date_to: null, window_from: null, window_to: null,
+      trip_nights: 7, dates_flexible: false, adults: 2, children_ages: [], budget_per_person: 900,
+      currency: "EUR", min_stars: null, origin_iata: ["MXP"] },
+  } as unknown as ReturnType<typeof uc.useChat>);
   render(<Page />);
-  expect(screen.queryByRole("button", { name: "Agenti" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Brief viaggio" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Risultati" })).toBeInTheDocument();
+  expect(screen.getAllByText(/MXP → Canarie/).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("button", { name: "Brief viaggio" })).not.toBeInTheDocument();
 });
 
 test("sends the explicit screen mode and accommodation selector", async () => {
@@ -70,7 +74,7 @@ test("sends the explicit screen mode and accommodation selector", async () => {
   }));
 });
 
-test("renders package carousel when packages present", () => {
+test("renders the departures board when packages are present", () => {
   vi.spyOn(uc, "useChat").mockReturnValue({
     ...base,
     packages: [{ id: "pkg-1", kind: "package", badge: null, destination: "Tenerife (TFS)",
@@ -123,13 +127,13 @@ test("multiple locations render a shared selector; clicking the second shows its
     ],
   } as unknown as ReturnType<typeof uc.useChat>);
   render(<Page />);
-  // A selector appears (in chat area and sidebar both render a tablist).
+  // The departures board shows a location selector.
   const tablists = screen.getAllByRole("tablist", { name: "Località" });
   expect(tablists.length).toBeGreaterThanOrEqual(1);
-  // First location's card is visible by default.
+  // The first offer is open by default, the others stay closed.
   expect(screen.getAllByText("Tenerife (TFS)").length).toBeGreaterThan(0);
   expect(screen.queryByText("Creta (HER)")).not.toBeInTheDocument();
-  // Click the "Creta" tab (use the first selector's tab).
+  // Choosing the "Creta" tab shows only its offers.
   const cretaTab = within(tablists[0]).getByRole("tab", { name: /Creta/ });
   fireEvent.click(cretaTab);
   expect(screen.getAllByText("Creta (HER)").length).toBeGreaterThan(0);

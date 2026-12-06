@@ -17,7 +17,7 @@ export function LocationSelector({
       role="tablist"
       aria-label="Località"
       className={
-        "flex flex-wrap gap-1 rounded-lg bg-muted p-1 text-sm font-medium " + (className ?? "")
+        "flex gap-6 overflow-x-auto border-b border-board-rule text-sm font-semibold [scrollbar-width:none] " + (className ?? "")
       }
     >
       {groups.map((g) => {
@@ -30,14 +30,14 @@ export function LocationSelector({
             aria-selected={active}
             onClick={() => onSelect(g.key)}
             className={
-              "min-w-0 rounded-md px-2.5 py-1.5 transition " +
+              "shrink-0 whitespace-nowrap pb-3 pt-2 transition-colors " +
               (active
-                ? "bg-background text-primary shadow-sm"
-                : "text-muted-foreground hover:text-foreground")
+                ? "text-white shadow-[inset_0_-2px_0_var(--sign)]"
+                : "text-board-muted hover:text-white")
             }
           >
-            <span className="truncate">{g.label}</span>
-            <span className="ml-1.5 text-xs text-muted-foreground">{g.items.length}</span>
+            <span>{g.label}</span>
+            <span className="ml-1.5 font-normal text-board-muted">{g.items.length}</span>
           </button>
         );
       })}

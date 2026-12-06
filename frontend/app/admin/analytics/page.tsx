@@ -17,6 +17,8 @@ import { AnalyticsCostChart } from "@/components/admin/AnalyticsCostChart";
 import { AnalyticsPathChart } from "@/components/admin/AnalyticsPathChart";
 import { ModelBreakdownTable } from "@/components/admin/ModelBreakdownTable";
 import { ChatsAnalyticsTable } from "@/components/admin/ChatsAnalyticsTable";
+import { SplitFlap } from "@/components/SplitFlap";
+import { TravelMark } from "@/components/Brand";
 
 const fmtNum = (n: number) => (n ?? 0).toLocaleString("it-IT");
 const fmtLat = (ms: number) => (!ms ? "0 ms" : ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)} ms`);
@@ -24,13 +26,11 @@ const fmtUsd = (n: number) => `$${n.toFixed(n < 0.01 ? 6 : 2)}`;
 
 function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <Card>
-      <CardContent className="flex h-full min-h-28 flex-col gap-1 py-5 text-left">
-        <span className="text-sm text-muted-foreground">{label}</span>
-        <span className="text-2xl font-semibold">{value}</span>
-        {sub && <span className="mt-auto text-xs text-muted-foreground">{sub}</span>}
-      </CardContent>
-    </Card>
+    <div className="flex min-w-0 flex-col gap-2.5 text-left">
+      <span className="text-sm font-semibold text-board-muted">{label}</span>
+      <SplitFlap text={value.replace(/\s/g, "")} size={22} className="flex-wrap" />
+      {sub && <span className="text-xs text-board-muted">{sub}</span>}
+    </div>
   );
 }
 
@@ -208,19 +208,23 @@ export default function AdminAnalytics() {
   const pages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <main className="travel-map-pattern min-h-screen">
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 md:py-10">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" variant="outline" size="icon" aria-label="Indietro" onClick={() => router.push("/")}>
-            <ArrowLeft aria-hidden="true" />
-          </Button>
-          <div className="min-w-56 flex-1">
-            <h1 className="text-2xl font-semibold">Analytics</h1>
-            <p className="text-sm text-muted-foreground">Attività, affidabilità, costi e percorsi del sistema.</p>
-          </div>
+    <main className="min-h-screen bg-background">
+      <header className="sticky top-0 z-20 bg-primary text-primary-foreground">
+        <div className="mx-auto flex h-15 max-w-[105rem] items-center gap-3 px-2 sm:px-[clamp(1.5rem,3vw,3.5rem)]">
+          <button type="button" aria-label="Indietro" onClick={() => router.push("/")}
+            className="grid size-10 place-items-center rounded-[3px] hover:bg-white/10">
+            <ArrowLeft aria-hidden="true" className="size-5" />
+          </button>
+          <TravelMark />
+          <h1 className="text-lg font-bold">Analytics</h1>
+          <p className="hidden text-sm text-[#b7bcc1] md:block">Attività, affidabilità, costi e percorsi del sistema</p>
+        </div>
+      </header>
+      <div className="mx-auto flex max-w-[105rem] flex-col gap-6 px-3 py-6 sm:px-[clamp(1.5rem,3vw,3.5rem)] md:py-8">
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <select
             aria-label="Proprietario chat"
-            className="h-9 rounded-md border bg-background px-2 text-sm"
+            className="h-9 rounded-[3px] border bg-card px-2 text-sm font-semibold"
             value={userId}
             onChange={(event) => selectUser(event.target.value)}
           >
@@ -238,7 +242,7 @@ export default function AdminAnalytics() {
             {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-28 w-full" />)}
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-6 rounded-[4px] bg-board p-5 sm:p-6 lg:grid-cols-3 xl:grid-cols-6">
             <Kpi label="Run" value={fmtNum(overview?.total_runs ?? 0)} sub={`${fmtNum(overview?.total_messages ?? 0)} messaggi`} />
             <Kpi label="Chat create o attive" value={fmtNum(overview?.total_chats ?? 0)} sub={`${fmtNum(overview?.total_users ?? 0)} proprietari nel periodo`} />
             <Kpi
