@@ -28,9 +28,10 @@ def after_scout(state):
     return ["flight", "hotel", "package"]
 
 
-def build_graph(llm, mcp, web_search=None, checkpointer=None):
-    async def _intake(s): return await intake_node(s, llm)
-    async def _scout(s): return await scout_node(s, llm, web_search)
+def build_graph(llm, mcp, checkpointer=None, llm_fast=None):
+    llm_fast = llm_fast or llm
+    async def _intake(s): return await intake_node(s, llm_fast)
+    async def _scout(s): return await scout_node(s, llm_fast)
     async def _flight(s): return await flight_node(s, llm, mcp)
     async def _hotel(s): return await hotel_node(s, llm, mcp)
     async def _package(s): return await package_node(s, llm, mcp)
@@ -49,7 +50,7 @@ def build_graph(llm, mcp, web_search=None, checkpointer=None):
     g.set_entry_point("intake")
 
     def after_intake(state):
-        return END if state.get("pending_question") else "scout"
+        return END if state.get("pending_question") or state.get("intake_failed") else "scout"
     g.add_conditional_edges("intake", after_intake, {END: END, "scout": "scout"})
 
     g.add_conditional_edges("scout", after_scout,

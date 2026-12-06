@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
-from app.deps import require_admin, get_session_store
+from app.deps import forget_chats, require_admin, get_session_store
 from app.models import Chat, ChatGroup, ChatShare, Group, Message, RunTelemetry, User, UserSettings
 from app.pricing import MODEL_PRICING, cost_usd
 from app.schemas import BulkResult, BulkUsersIn, GroupIn, UserCreate, UserOut, UsersPage, UserUpdate, UsersStats
@@ -161,6 +161,7 @@ async def _purge_user_data(db: AsyncSession, user_ids: list[int]) -> None:
     await db.execute(delete(ChatGroup).where(ChatGroup.owner_id.in_(user_ids)))
     await db.execute(delete(UserSettings).where(UserSettings.user_id.in_(user_ids)))
     await db.execute(delete(User).where(User.id.in_(user_ids)))
+    await forget_chats(owned_chat_ids)
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)

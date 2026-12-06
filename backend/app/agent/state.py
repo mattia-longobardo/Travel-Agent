@@ -43,3 +43,4 @@ class TravelState(TypedDict, total=False):
     packages: Annotated[dict, _merge]
     ranked: list
     final_message: str
+    intake_failed: bool  # the LLM could not read the request: the turn ends asking to rephrase

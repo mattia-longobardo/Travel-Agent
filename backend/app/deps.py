@@ -1,3 +1,4 @@
+import logging
 from functools import lru_cache
 from fastapi import Cookie, Depends, HTTPException
 from openai import AsyncOpenAI
@@ -37,9 +38,16 @@ async def require_admin(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+# A hung LLM call must fail fast enough for the node fallbacks to answer well inside
+# RUN_TIMEOUT_SECS (the SDK default is 600 s).
+OPENAI_TIMEOUT_SECS = 60
+OPENAI_MAX_RETRIES = 2
+
+
 @lru_cache
 def get_openai() -> AsyncOpenAI:
-    return AsyncOpenAI(api_key=get_settings().openai_api_key)
+    return AsyncOpenAI(api_key=get_settings().openai_api_key,
+                       timeout=OPENAI_TIMEOUT_SECS, max_retries=OPENAI_MAX_RETRIES)
 
 
 @lru_cache
@@ -55,14 +63,45 @@ from app.agent.llm import OpenAILLM
 from app.agent.graph import build_graph
 
 
+log = logging.getLogger(__name__)
+
+# Set by the app lifespan to the Postgres saver; tests and scripts without the lifespan fall
+# back to an in-memory saver.
+_checkpointer = None
+
+
+def set_checkpointer(checkpointer) -> None:
+    global _checkpointer
+    _checkpointer = checkpointer
+    get_graph.cache_clear()
+
+
 @lru_cache
 def get_graph():
     settings = get_settings()
     llm = OpenAILLM(get_openai(), settings.openai_model)
+    llm_fast = OpenAILLM(get_openai(), settings.openai_model_fast)
     mcp = get_mcp()
-    try:
+    if _checkpointer is not None:
+        checkpointer = _checkpointer
+    else:
         from langgraph.checkpoint.memory import MemorySaver
         checkpointer = MemorySaver()
-    except Exception:
-        checkpointer = None
-    return build_graph(llm, mcp, web_search=None, checkpointer=checkpointer)
+    return build_graph(llm, mcp, checkpointer=checkpointer, llm_fast=llm_fast)
+
+
+def thread_id(chat_id: int) -> str:
+    return f"chat-{chat_id}"
+
+
+async def forget_chats(chat_ids) -> None:
+    """Delete the agent state of deleted chats. Best effort: a failure leaves orphan
+    checkpoint rows, never blocks the delete."""
+    checkpointer = _checkpointer  # in-memory fallback: nothing outlives the process anyway
+    if checkpointer is None:
+        return
+    for chat_id in chat_ids:
+        try:
+            await checkpointer.adelete_thread(thread_id(chat_id))
+        except Exception:
+            log.exception("could not delete the agent state of chat %s", chat_id)

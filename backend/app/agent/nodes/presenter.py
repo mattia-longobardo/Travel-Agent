@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from app.agent.links import (
     booking_fallback_url, hotel_review_url, property_presentation_url, italian_storefront_url,
     HOTEL_FALLBACK_URL, FLIGHT_FALLBACK_URL,
@@ -8,6 +9,8 @@ from app.agent.nodes.package import flight_details_summary, flight_summary_has_t
 from app.agent.price import parse_price
 from app.agent import telemetry
 from app.agent.tool_perimeters import NS
+
+log = logging.getLogger(__name__)
 
 SYSTEM = ("Sei il Concierge. Riassumi in italiano, in 2-4 frasi, le proposte di viaggio trovate, "
           "evidenziando quella col miglior rapporto qualità/prezzo e l'alternativa più economica. "
@@ -29,12 +32,12 @@ BADGE_REASON = {
     None: "Valida alternativa entro budget.",
 }
 
-# Minting a real checkout link costs two MCP round-trips (select_hotel_options +
-# generate_booking_link), each spawning mcp-remote. We always TRY to mint a real deeplink for
+# Minting a real checkout link costs up to three MCP round-trips (select_hotel_options,
+# create_cart, create_checkout_link) on the shared MCP session. We always TRY to mint a real deeplink for
 # every card and only fall back (to the flight deeplink / a search URL) when the chain genuinely
 # fails — a missing id, an MCP error, or a mint that exceeds _MINT_TIMEOUT (a slow/hung call is
 # treated as a failure, never a block). Concurrency stays bounded so we don't fan out 100+
-# subprocesses at once.
+# requests at once.
 _CONCURRENCY = 8
 _MINT_TIMEOUT = 12.0  # seconds per card; on timeout the card falls back instead of blocking
 
@@ -78,15 +81,28 @@ async def _resolve_ids(mcp, card) -> tuple[str | None, str | None, str | None]:
     return (str(pid) if pid else None, str(rid) if rid else None, None)
 
 
+def _first_dict(raw: str) -> dict:
+    data = json.loads(raw)
+    if isinstance(data, list) and data:
+        data = data[0]
+    return data if isinstance(data, dict) else {}
+
+
 async def _generate_link(mcp, pricing_id, rate_id) -> str | None:
+    """Checkout URL for a room rate: create_cart, then create_checkout_link (lastminute
+    replaced generate_booking_link with this pair). None on any failure."""
     try:
-        raw = await mcp.call_tool(NS + "generate_booking_link",
-                                  {"pricing_id": pricing_id, "rate_id": rate_id})
-        data = json.loads(raw)
-        if isinstance(data, list) and data:
-            data = data[0]
-        return italian_storefront_url(data.get("booking_url") or data.get("url"))
+        cart = _first_dict(await mcp.call_tool(NS + "create_cart", {
+            "pricing_id": pricing_id, "rate_id": rate_id, "lang": "it"}))
+        if not cart.get("cart_id"):
+            return None
+        link = _first_dict(await mcp.call_tool(NS + "create_checkout_link",
+                                               {"cart_id": str(cart["cart_id"])}))
+        url = link.get("checkout_url")
+        # Only an https link reaches the card's href.
+        return italian_storefront_url(url) if isinstance(url, str) and url.startswith("https://") else None
     except Exception:
+        log.warning("checkout link failed", exc_info=True)
         return None
 
 
@@ -170,6 +186,19 @@ def _package_flight_summary(card, enriched: str | None) -> str:
     return "Orari del volo non disponibili"
 
 
+def _fallback_summary(ranked, cheapest, budget, over_budget) -> str:
+    """Summary without the LLM, from the same facts the concierge is grounded on."""
+    n = len(ranked)
+    parts = [f"Ho trovato {n} {'proposta' if n == 1 else 'proposte'}: la più economica è "
+             f"{cheapest['destination']} a {cheapest['price_per_person']}€ a persona."]
+    if budget and over_budget:
+        parts.append(f"{over_budget} su {n} superano il budget di {int(budget)}€ a persona.")
+    elif budget:
+        parts.append(f"Tutte rientrano nel budget di {int(budget)}€ a persona.")
+    parts.append("Trovi i dettagli e i link di prenotazione nelle card.")
+    return " ".join(parts)
+
+
 async def presenter_node(state, llm, mcp=None) -> dict:
     ranked = state.get("ranked", [])
     if not ranked and telemetry.mcp_unavailable():
@@ -206,7 +235,12 @@ async def presenter_node(state, llm, mcp=None) -> dict:
                              f"{int(budget)}€ a persona; le altre rientrano.")
         else:
             grounding.append(f"Tutte le proposte rientrano nel budget di {int(budget)}€ a persona.")
-    final = await llm.complete_text(SYSTEM, " ".join(grounding))
+    try:
+        final = (await llm.complete_text(SYSTEM, " ".join(grounding)) or "").strip()
+    except Exception:
+        log.exception("presenter LLM call failed, using the deterministic summary")
+        final = ""
+    final = final or _fallback_summary(ranked, cheapest, budget, over_budget)
 
     adults = state.get("adults", 1) or 1
     sem = asyncio.Semaphore(_CONCURRENCY)

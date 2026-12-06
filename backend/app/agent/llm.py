@@ -1,6 +1,13 @@
 import json
 
 
+def json_schema(name: str, properties: dict) -> dict:
+    """A strict structured-output schema: every property required, no extra keys.
+    Optional values are expressed as nullable types."""
+    return {"name": name, "schema": {"type": "object", "properties": properties,
+                                     "required": list(properties), "additionalProperties": False}}
+
+
 def _record_usage(resp):
     u = getattr(resp, "usage", None)
     if u is not None:
@@ -13,20 +20,15 @@ class OpenAILLM:
         self.client = client
         self.model = model
 
-    async def complete(self, messages, tools):
-        kw = {"model": self.model, "messages": messages}
-        if tools:
-            kw["tools"] = tools
-            kw["tool_choice"] = "auto"
-        resp = await self.client.chat.completions.create(**kw)
-        _record_usage(resp)
-        return resp.choices[0].message
-
-    async def complete_json(self, system, user) -> dict:
+    async def complete_json(self, system, user, schema: dict | None = None) -> dict:
+        """JSON answer. With `schema` ({"name", "schema"}) the API enforces it (strict
+        structured output); without it, any JSON object."""
+        response_format = ({"type": "json_schema", "json_schema": {**schema, "strict": True}}
+                           if schema else {"type": "json_object"})
         resp = await self.client.chat.completions.create(
             model=self.model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-            response_format={"type": "json_object"})
+            response_format=response_format)
         _record_usage(resp)
         try:
             return json.loads(resp.choices[0].message.content or "{}")

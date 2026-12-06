@@ -4,11 +4,11 @@ from app.agent.nodes.intake import intake_node
 
 class StubLLM:
     def __init__(self, payload): self.payload = payload
-    async def complete_json(self, system, user): return self.payload
+    async def complete_json(self, system, user, schema=None): return self.payload
 
 class CapturingLLM:
     def __init__(self, payload): self.payload = payload; self.system = None
-    async def complete_json(self, system, user):
+    async def complete_json(self, system, user, schema=None):
         self.system = system; return self.payload
 
 
@@ -456,3 +456,32 @@ async def test_explicit_ui_mode_clears_stale_no_flight():
     out = await intake_node(state, StubLLM(base))
     assert out["search_mode"] == "flight_only"
     assert out["no_flight"] is False
+
+
+@pytest.mark.asyncio
+async def test_intake_llm_failure_asks_to_rephrase():
+    from app.agent.nodes.intake import REPHRASE_MESSAGE
+
+    class DownLLM:
+        async def complete_json(self, system, user, schema=None):
+            raise TimeoutError("openai timeout")
+
+    out = await intake_node({"messages": [{"role": "user", "content": "mare"}],
+                             "ranked": [{"destination": "old"}]}, DownLLM())
+    assert out["intake_failed"] is True
+    assert out["final_message"] == REPHRASE_MESSAGE
+    assert out["ranked"] == [] and out["pending_question"] is None
+
+
+@pytest.mark.asyncio
+async def test_intake_passes_the_strict_brief_schema():
+    from app.agent.nodes.intake import BRIEF_SCHEMA
+    seen = {}
+
+    class SchemaLLM:
+        async def complete_json(self, system, user, schema=None):
+            seen["schema"] = schema
+            return {}
+
+    out = await intake_node({"messages": [{"role": "user", "content": "x"}]}, SchemaLLM())
+    assert seen["schema"] is BRIEF_SCHEMA and out["intake_failed"] is False

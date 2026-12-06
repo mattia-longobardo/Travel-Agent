@@ -1,6 +1,6 @@
 """Booking-link helpers.
 
-The lastminute MCP mints a real deep-link via ``generate_booking_link`` when we hold the
+The lastminute MCP mints a real deep-link via ``create_cart`` + ``create_checkout_link`` when we hold the
 right ids (packages carry both ``pricing_id`` and ``rate_id``; "separate" combos and
 hotel-only cards often do not). When minting is not possible we still keep the user **on
 lastminute** (decision 2026-06-21 — previously we bounced to a Google search) by routing to

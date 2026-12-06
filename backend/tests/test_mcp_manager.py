@@ -124,3 +124,96 @@ def test_sdk_http_client_contract():
     from mcp.shared._httpx_utils import create_mcp_http_client
     assert "http_client" in inspect.signature(streamable_http_client).parameters
     assert "headers" in inspect.signature(create_mcp_http_client).parameters
+
+
+@pytest.mark.asyncio
+async def test_calls_share_one_session():
+    calls = {"n": 0}
+
+    @asynccontextmanager
+    async def counting_factory(spec):
+        calls["n"] += 1
+        yield FakeSession()
+
+    m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=counting_factory)
+    await m.list_openai_tools()
+    for _ in range(3):
+        await m.call_tool("lastminute__search_flights", {})
+    assert calls["n"] == 1
+    await m.aclose()
+
+
+class DyingSession(FakeSession):
+    async def call_tool(self, name, arguments):
+        raise ConnectionError("session expired")
+
+
+@pytest.mark.asyncio
+async def test_reconnects_once_after_a_dead_session():
+    sessions = [DyingSession(), FakeSession()]
+
+    @asynccontextmanager
+    async def factory(spec):
+        yield sessions.pop(0)
+
+    m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=factory)
+    out = await m.call_tool("lastminute__search_flights", {})
+    assert "flight" in out and not sessions
+    await m.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gives_up_after_one_reconnect():
+    opened = {"n": 0}
+
+    @asynccontextmanager
+    async def factory(spec):
+        opened["n"] += 1
+        yield DyingSession()
+
+    m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=factory)
+    with pytest.raises(ConnectionError):
+        await m.call_tool("lastminute__search_flights", {})
+    assert opened["n"] == 2  # first session + one reconnect, no retry loop
+
+
+@pytest.mark.asyncio
+async def test_failed_connect_is_retried_on_next_call():
+    attempts = {"n": 0}
+
+    @asynccontextmanager
+    async def factory(spec):
+        attempts["n"] += 1
+        if attempts["n"] <= 2:
+            raise ConnectionError("down")
+        yield FakeSession()
+
+    m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=factory)
+    with pytest.raises(ConnectionError):
+        await m.list_openai_tools()
+    assert len(await m.list_openai_tools()) == 1
+    await m.aclose()
+
+
+@pytest.mark.asyncio
+async def test_tool_catalogue_expires_after_ttl(monkeypatch):
+    import app.agent.mcp_manager as mm
+    lists = {"n": 0}
+
+    class CountingSession(FakeSession):
+        async def list_tools(self):
+            lists["n"] += 1
+            return await super().list_tools()
+
+    @asynccontextmanager
+    async def factory(spec):
+        yield CountingSession()
+
+    m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=factory)
+    await m.list_openai_tools()
+    await m.list_openai_tools()
+    assert lists["n"] == 1
+    monkeypatch.setattr(mm, "TOOLS_TTL", 0.0)
+    await m.list_openai_tools()
+    assert lists["n"] == 2
+    await m.aclose()

@@ -1,3 +1,9 @@
+import os
+
+# Settings has no default for these on purpose; the tests run without a .env.
+os.environ.setdefault("SESSION_SECRET", "test-session-secret")
+os.environ.setdefault("ADMIN_PASSWORD", "test-admin-password")
+
 import fakeredis.aioredis
 import httpx
 import pytest

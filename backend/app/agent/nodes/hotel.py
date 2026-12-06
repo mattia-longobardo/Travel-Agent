@@ -24,7 +24,7 @@ AREA_DETAIL_LIMIT = 12
 
 def _parse(raw: str) -> tuple[object, list[dict]]:
     """Return (top-level object, product items). The top-level ``search_id`` is needed to
-    later mint a booking link via select_hotel_options -> generate_booking_link."""
+    later mint a booking link via select_hotel_options -> create_cart -> create_checkout_link."""
     try:
         data = json.loads(raw)
     except Exception:

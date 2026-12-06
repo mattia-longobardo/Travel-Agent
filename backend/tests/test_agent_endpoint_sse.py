@@ -337,3 +337,34 @@ async def test_stop_unknown_chat_returns_404(app_client):
     await app_client.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
     resp = await app_client.post("/api/chats/999999/stop")
     assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_run_error_sends_generic_message_and_keeps_details_in_logs(app_client, monkeypatch, caplog):
+    chat, added = _FakeChat(), []
+    secret = "upstream https://internal.example/mcp?token=abc failed"
+
+    class CapDB(_CapturingDB):
+        def add(self, obj): added.append(obj)
+
+    async def failing_events(graph, state, thread_id):
+        yield {"type": "agent_step", "agent": "intake", "status": "running", "label": "x"}
+        raise RuntimeError(secret)
+
+    app = app_client._transport.app
+    app.dependency_overrides[get_graph] = lambda: object()
+    monkeypatch.setattr("app.routers.agent.run_graph_events", failing_events)
+    monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: CapDB(chat))
+    await app_client.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
+    cid = (await app_client.post("/api/chats", json={"title": "x"})).json()["id"]
+    resp = await app_client.post(f"/api/chats/{cid}/messages", json={"content": "Canarie"})
+    from app.routers.agent import RUN_ERROR_MESSAGE
+    assert RUN_ERROR_MESSAGE in resp.text
+    assert "internal.example" not in resp.text and "token" not in resp.text
+    for _ in range(100):
+        if any(o.__class__.__name__ == "RunTelemetry" for o in added):
+            break
+        await asyncio.sleep(0.01)
+    tel = [o for o in added if o.__class__.__name__ == "RunTelemetry"][0]
+    assert tel.error == "internal_error: RuntimeError" and tel.ok is False
+    assert secret in caplog.text

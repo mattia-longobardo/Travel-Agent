@@ -1,6 +1,30 @@
+import logging
 from datetime import date
 from app.agent.geo import airports_within
+from app.agent.llm import json_schema
 from app.agent.price import parse_price
+
+log = logging.getLogger(__name__)
+
+_STR = {"type": ["string", "null"]}
+_INT = {"type": ["integer", "null"]}
+# Nullable everywhere the prompt allows "not said": a null keeps the value from earlier turns.
+BRIEF_SCHEMA = json_schema("travel_brief", {
+    "date_from": _STR, "date_to": _STR, "dates_flexible": {"type": "boolean"},
+    "window_from": _STR, "window_to": _STR, "nights": _INT, "adults": _INT,
+    "children_ages": {"type": "array", "items": {"type": "integer"}},
+    "budget_per_person": {"type": ["number", "null"]}, "min_stars": _INT,
+    "preferred_hotels": {"type": "array", "items": {"type": "string"}},
+    "no_flight": {"type": "boolean"},
+    "search_mode": {"type": ["string", "null"],
+                    "enum": ["flight_hotel", "hotel_only", "flight_only", None]},
+    "accommodation_type": {"type": ["string", "null"], "enum": ["hotel", "home", "both", None]},
+    "accommodation_area": _STR, "destination_hint": _STR,
+})
+
+REPHRASE_MESSAGE = ("Non sono riuscito a elaborare la tua richiesta in questo momento. "
+                    "Puoi riformularla? Ad esempio: da dove parti, quando, per quante notti "
+                    "e con che budget a persona.")
 
 
 def _system_prompt(today: str) -> str:
@@ -107,7 +131,15 @@ def _nights(explicit, date_from: str | None, date_to: str | None) -> int:
 
 async def intake_node(state, llm) -> dict:
     user_text = " ".join(m["content"] for m in state.get("messages", []) if m["role"] == "user")
-    brief = await llm.complete_json(_system_prompt(date.today().isoformat()), user_text)
+    try:
+        brief = await llm.complete_json(_system_prompt(date.today().isoformat()), user_text,
+                                        schema=BRIEF_SCHEMA)
+    except Exception:
+        # LLM down, timed out or refused: end the turn asking to rephrase instead of failing
+        # the run. Previous cards are cleared so they are not shown again with this message.
+        log.exception("intake LLM call failed")
+        return {"intake_failed": True, "pending_question": None,
+                "final_message": REPHRASE_MESSAGE, "ranked": []}
 
     # The graph re-enters intake on EVERY turn, and the LLM re-extracts the brief from the
     # concatenated user text where a precompiled answer (a bare "7") is ambiguous and often
@@ -182,6 +214,7 @@ async def intake_node(state, llm) -> dict:
         # following turn instead of ever proceeding to the search (the reported loop).
         "generate_more": False,
         "refine_text": None,
+        "intake_failed": False,
     }
     coords = state.get("origin_coords")
     if coords:

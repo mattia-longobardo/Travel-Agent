@@ -1,10 +1,12 @@
 from functools import lru_cache
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     travel_host: str = "travel.longobardo.me"
-    session_secret: str = "dev-secret"
+    # Required, no default: a missing variable must stop the start-up, not run with a known value.
+    session_secret: str = Field(min_length=1)
     postgres_user: str = "travel"
     postgres_db: str = "travel"
     db_travel_password: str = "travel"
@@ -15,10 +17,19 @@ class Settings(BaseSettings):
     redis_db: int = 4
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1"
+    # Short JSON extraction/classification (intake, scout); the presenter keeps openai_model.
+    openai_model_fast: str = "gpt-4.1-mini"
     lastminute_mcp_url: str = "https://mcp.lastminute.com/mcp"
     admin_username: str = "admin"
-    admin_password: str = "admin"
+    admin_password: str = Field(min_length=1)
     admin_email: str = "admin@example.com"
+
+    @property
+    def checkpoint_conninfo(self) -> str:
+        """libpq connection string for the LangGraph checkpointer (psycopg, same DB)."""
+        from psycopg.conninfo import make_conninfo
+        return make_conninfo(host=self.postgres_host, port=5432, dbname=self.postgres_db,
+                             user=self.postgres_user, password=self.db_travel_password)
 
     @property
     def database_url(self) -> str:

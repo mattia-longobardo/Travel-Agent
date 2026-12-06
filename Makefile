@@ -1,6 +1,6 @@
 .PHONY: help install lint test ci
 
-UV := uv run --no-project --python 3.12 --with-editable '.[dev]'
+UV := uv run --frozen --python 3.12 --extra dev
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
