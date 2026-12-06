@@ -8,6 +8,7 @@ hint one place").
 """
 import json
 import logging
+import math
 from datetime import date
 
 from langgraph.types import interrupt
@@ -171,6 +172,9 @@ _BRIEF_KEYS = ("date_from", "date_to", "window_from", "window_to", "trip_nights"
                "accommodation_area")
 # Answers that are applied as they are (question chips, coerced by the router).
 _ANSWER_FIELDS = {"trip_nights", "date_from", "budget_per_person", "adults", "min_stars"}
+# Accepted range of the numeric answers (budget per person in EUR; 0 stars = any category).
+_ANSWER_LIMITS = {"budget_per_person": (1, 100_000), "trip_nights": (1, 60),
+                  "adults": (1, 20), "min_stars": (0, 5)}
 CHAT_FALLBACK = ("Va bene! Se vuoi posso aggiornare la ricerca (date, budget, destinazioni): "
                  "dimmi pure cosa cambiare.")
 
@@ -231,7 +235,13 @@ def _answer_value(field: str, value):
             return str(value)
         except ValueError:
             return None
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    if (field not in _ANSWER_LIMITS or not isinstance(value, (int, float))
+            or isinstance(value, bool) or not math.isfinite(value)):
+        return None
+    low, high = _ANSWER_LIMITS[field]
+    if not low <= value <= high or (field != "budget_per_person" and value != int(value)):
+        return None  # out of range: the question is asked again
+    return value if field == "budget_per_person" else int(value)
 
 
 async def ask_node(state, llm) -> dict:
@@ -242,9 +252,12 @@ async def ask_node(state, llm) -> dict:
     field = question.get("id")
     prefill = {k: answer[k] for k in ("search_mode", "accommodation_type") if answer.get(k)}
     delta: dict = {}
-    value = _answer_value(field, answer.get("value")) if answer.get("id") == field else None
+    raw = answer.get("value") if answer.get("id") == field else None
+    value = _answer_value(field, raw)
     if field in _ANSWER_FIELDS and value is not None:
         prefill[field] = value
+    elif field in _ANSWER_LIMITS and isinstance(raw, (int, float)):
+        pass  # a number out of range (nan, inf, negative, too big): the question is asked again
     elif (text := str(answer.get("text") or "").strip()):
         try:
             delta = (await read_message(llm, state, text, question)).get("brief") or {}
@@ -323,7 +336,7 @@ def merge_brief(state, brief: dict, prefill: dict) -> dict:
     for k, v in prefill.items():
         # The two modes were validated and applied above; only answer fields are taken as
         # they are, so a forged answer_to cannot write any other state key.
-        if v is not None and k in _ANSWER_FIELDS:
+        if k in _ANSWER_FIELDS and (v := _answer_value(k, v)) is not None:
             out[k] = v
     missing = [f for f in REQUIRED if not out.get(f)]
     if missing:

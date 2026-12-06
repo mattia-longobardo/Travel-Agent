@@ -7,7 +7,7 @@ from langgraph.types import interrupt
 
 from app.agent.contracts import HotelDestinations, SearchPlan, strict_schema
 from app.agent.llm import LLMOutputError
-from app.agent.nodes.understand import read_message
+from app.agent.nodes.understand import merge_brief, read_message
 
 log = logging.getLogger(__name__)
 
@@ -258,12 +258,19 @@ async def choose_node(state, llm) -> dict:
     except Exception:
         log.warning("could not read the answer to the destination question", exc_info=True)
         u = {"intent": "refine"}
+    # The same sentence can change the brief ("Grecia, ma a ottobre e 1200 a testa"). Fields
+    # are sticky, so no required question can open here: choose sets pending_question itself.
+    brief = {}
+    if u.get("brief"):
+        brief = merge_brief(state, u["brief"], {})
+        brief.pop("pending_question", None)
+        brief.pop("preferences_asked", None)
     intent = u.get("intent")
     if intent == "confirm":
         named = ", ".join(u.get("destinations") or []) or text
         chosen = _resolve(named, candidates + pool) or (await _resolve_concrete(llm, named))[:2]
         if chosen:
-            return _proceed(chosen)
+            return {**brief, **_proceed(chosen)}
     if intent in ("proceed", "keep") and (pool or candidates):
-        return _proceed((pool or candidates)[:5])
-    return {**more, "refine_text": text or None}
+        return {**brief, **_proceed((pool or candidates)[:5])}
+    return {**brief, **more, "refine_text": text or None}

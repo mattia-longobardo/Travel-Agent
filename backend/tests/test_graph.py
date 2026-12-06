@@ -176,3 +176,29 @@ async def test_understand_failure_ends_the_turn_with_rephrase():
     values, q = await _turn(_graph(Down()), "down", _new("x"))
     assert values["final_message"] == REPHRASE_MESSAGE and q is None
     assert not values.get("destinations")
+
+
+@pytest.mark.asyncio
+async def test_a_free_text_answer_to_choose_also_changes_the_brief():
+    """Regression D1 (PERS-885): the brief in a free-text answer to the destination question
+    is applied, and the next search uses it."""
+    class Recording(StubMcp):
+        def __init__(self):
+            self.args = []
+
+        async def call_tool(self, name, args):
+            self.args.append(args)
+            return await super().call_tool(name, args)
+
+    llm = StubLLM(understanding(**{**FULL, "destination_hint": "mare"}),
+                  understanding("refine", date_from="2027-10-01", budget_per_person=1200))
+    mcp = Recording()
+    g = build_graph(llm, mcp, checkpointer=MemorySaver())
+    _, q = await _turn(g, "d1", _new("mare ad agosto, 750"))
+    assert q["id"] == "selected_destination"
+    values, q = await _turn(g, "d1", Command(resume={"id": None,
+                                                     "text": "Grecia, ma a ottobre e 1200 a testa"}))
+    assert values["date_from"] == "2027-10-01" and values["budget_per_person"] == 1200
+    assert q["id"] == "selected_destination"  # a new batch of proposals
+    await _turn(g, "d1", Command(resume={"id": "selected_destination", "value": "TFS"}))
+    assert mcp.args and all("2027-10-01" in json.dumps(a) for a in mcp.args)

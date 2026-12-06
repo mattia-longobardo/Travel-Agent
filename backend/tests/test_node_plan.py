@@ -3,7 +3,7 @@ import pytest
 
 from app.agent.nodes import plan as plan_mod
 from app.agent.nodes.plan import (
-    MAX_PROPOSAL_ROUNDS, QUESTION_ID, RESOLVE_SYSTEM, choose_node, plan_node,
+    _SHOWN_CAP, MAX_PROPOSAL_ROUNDS, QUESTION_ID, RESOLVE_SYSTEM, choose_node, plan_node,
 )
 from app.agent.nodes.understand import SYSTEM_PROMPT as UNDERSTAND_SYSTEM
 
@@ -101,6 +101,27 @@ async def test_rounds_exhausted_search_what_is_on_the_table():
 
 
 @pytest.mark.asyncio
+async def test_rounds_exhausted_search_the_pool_not_the_candidates():
+    state = {"scout_candidates": [TFS, LIS], "selected_pool": [ATH],
+             "scout_rounds": MAX_PROPOSAL_ROUNDS}
+    out = await plan_node(state, PromptLLM())
+    assert out["destinations"] == [ATH]
+
+
+@pytest.mark.asyncio
+async def test_shown_destinations_carry_over_turns_and_stay_capped():
+    old = [{"name": f"Old{i}", "iata": f"O{i:02d}"} for i in range(_SHOWN_CAP)]
+    llm = PromptLLM(proposals=[LIS])
+    state = {"constraints": {"destination_hint": "mare"}, "shown_destinations": old,
+             "scout_candidates": [TFS], "scout_rounds": 1}
+    out = await plan_node(state, llm)
+    shown = [d["iata"] for d in out["shown_destinations"]]
+    assert len(shown) == _SHOWN_CAP and shown[-2:] == ["TFS", "LIS"]
+    assert "O00" not in shown and "O01" not in shown  # the oldest ones leave the list
+    assert "Old23" in llm.calls[0][1] and "Tenerife" in llm.calls[0][1]  # avoid-list in prompt
+
+
+@pytest.mark.asyncio
 async def test_no_proposals_ends_the_turn_with_a_message():
     out = await plan_node({"constraints": {"destination_hint": "boh"}}, PromptLLM(proposals=[]))
     assert out["destinations"] == [] and "riformularla" in out["final_message"]
@@ -170,3 +191,26 @@ async def test_an_unreadable_answer_is_guidance_not_a_crash(answer):
     answer["answer"] = {"id": None, "text": "mah"}
     out = await choose_node({"scout_candidates": [TFS]}, BadLLM())
     assert out["refine_text"] == "mah"
+
+
+@pytest.mark.asyncio
+async def test_new_picks_add_to_the_pool_without_duplicates(answer):
+    tfs_again = {"name": "Tenerife Sud", "iata": "tfs"}
+    answer["answer"] = {"id": QUESTION_ID, "value": "LIS,tfs"}
+    out = await choose_node({"scout_candidates": [LIS, tfs_again], "selected_pool": [TFS]},
+                            PromptLLM())
+    assert out["destinations"] == [TFS, LIS]  # TFS is kept once, by IATA
+
+
+@pytest.mark.asyncio
+async def test_free_text_answer_applies_the_brief_change(answer):
+    """D1 (PERS-885): "Grecia, ma a ottobre e 1200 a testa" changes the brief too."""
+    answer["answer"] = {"id": None, "text": "Grecia, ma a ottobre e 1200 a testa"}
+    understood = {**_understood("refine"), "brief": {"date_from": "2027-10-01",
+                                                      "budget_per_person": 1200}}
+    state = {"scout_candidates": [TFS], "date_from": "2026-08-19", "trip_nights": 7,
+             "budget_per_person": 750.0, "preferences_asked": True}
+    out = await choose_node(state, PromptLLM(understanding=understood))
+    assert out["date_from"] == "2027-10-01" and out["budget_per_person"] == 1200
+    assert out["trip_nights"] == 7 and out["pending_question"] is None
+    assert out["refine_text"] == "Grecia, ma a ottobre e 1200 a testa"

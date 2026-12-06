@@ -505,3 +505,48 @@ async def test_understand_reads_only_the_new_message_against_the_saved_brief():
 async def test_keep_without_a_previous_search_is_a_new_search():
     out = await understand_node({"last_message": "rifai"}, _AsUnderstanding(StubLLM({}), "keep"))
     assert out["intent"] == "new_search" and out["destinations"] == []
+
+
+@pytest.mark.parametrize("field,value", [
+    ("budget_per_person", float("nan")), ("budget_per_person", float("inf")),
+    ("budget_per_person", -100), ("budget_per_person", 0), ("budget_per_person", 1e9),
+    ("trip_nights", -3), ("trip_nights", 365), ("trip_nights", 2.5),
+    ("adults", 0), ("adults", 99), ("min_stars", 6), ("min_stars", float("-inf")),
+])
+def test_out_of_range_numeric_answers_are_rejected(field, value):
+    from app.agent.nodes.understand import _answer_value
+    assert _answer_value(field, value) is None
+
+
+def test_valid_numeric_answers_pass():
+    from app.agent.nodes.understand import _answer_value
+    assert _answer_value("budget_per_person", 1200.5) == 1200.5
+    assert _answer_value("trip_nights", 7.0) == 7 and _answer_value("min_stars", 0) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raw", ["nan", "inf", "-500", "1e9"])
+async def test_an_invalid_number_asks_the_question_again(monkeypatch, raw):
+    """Router → ask_node: the value is not written and the same question comes back."""
+    from app.agent.nodes import understand as mod
+    from app.routers.agent import _coerce_answer
+    question = {"id": "budget_per_person", "text": "Budget?"}
+    monkeypatch.setattr(mod, "interrupt", lambda q: {
+        "id": "budget_per_person", "text": raw,
+        "value": _coerce_answer(raw, "budget_per_person")})
+    llm = CapturingLLM({})
+    state = {"pending_question": question, "date_from": "2026-08-19", "trip_nights": 7}
+    out = await mod.ask_node(state, llm)
+    assert out["budget_per_person"] is None and out["pending_question"]["id"] == "budget_per_person"
+    assert llm.user is None  # no LLM call for a plain number
+
+
+@pytest.mark.asyncio
+async def test_an_invalid_prefill_number_is_not_written():
+    """Older chats answer through prefill (understand), same limits."""
+    out = await _understand(
+        {"messages": [{"role": "user", "content": "nan"}],
+         "prefill": {"budget_per_person": float("nan"), "adults": -2}},
+        StubLLM({"date_from": "2026-08-19", "nights": 7}))
+    assert out["budget_per_person"] is None and out["adults"] == 1
+    assert out["pending_question"]["id"] == "budget_per_person"
