@@ -50,7 +50,7 @@ def failures_notice(failures: list[dict] | None) -> str:
 _CONCURRENCY = 8
 _RESOLVE_TIMEOUT = 12.0  # seconds per card for the read-only flight-details lookup
 MAX_ENRICH = 6  # (destination, dates) pairs enriched with weather and car rental per turn
-ENRICH_TIMEOUT = 15.0  # seconds; a slow provider leaves the cards without the extras
+ENRICH_TIMEOUT = 15.0  # seconds per provider: a slow one loses only its own extras
 
 
 def _enrich_key(card) -> tuple:
@@ -59,7 +59,7 @@ def _enrich_key(card) -> tuple:
 
 async def _enrich(providers, ranked) -> dict[tuple, dict]:
     """Weather and car rental per (destination, dates) of the shown cards, from every provider
-    with the enrich capability. Best effort: a failure or a timeout leaves no extras."""
+    with the enrich capability. Best effort: a provider that fails or times out adds no extras."""
     if providers is None:
         return {}
     cards: dict[tuple, dict] = {}
@@ -71,8 +71,7 @@ async def _enrich(providers, ranked) -> dict[tuple, dict]:
                            origins=() if c.get("kind") == "hotel_only" else (c.get("departure_iata") or "",))
                for c in cards.values()]
     try:
-        async with asyncio.timeout(ENRICH_TIMEOUT):
-            results, _ = await providers.search("enrich", queries)
+        results, _ = await providers.search("enrich", queries, deadline=ENRICH_TIMEOUT)
     except Exception:
         log.warning("enrichment failed", exc_info=True)
         return {}

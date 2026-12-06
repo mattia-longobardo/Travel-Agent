@@ -2,7 +2,7 @@ import inspect
 import pytest
 from contextlib import asynccontextmanager
 from mcp import types
-from app.agent.mcp_manager import McpManager, McpToolError
+from app.agent.mcp_manager import McpManager, McpToolError, UnknownTool
 
 # Contract: the fakes return the real mcp.types models, so an SDK rename (as in 1.x -> 2.x:
 # inputSchema -> input_schema, isError -> is_error) breaks these tests instead of production.
@@ -69,8 +69,8 @@ async def test_list_tools_is_cached():
 
 
 @pytest.mark.asyncio
-async def test_call_tool_unknown_returns_error_string():
-    """call_tool on an unknown name returns a string containing 'unknown tool'."""
+async def test_call_tool_unknown_raises():
+    """call_tool on an unknown name raises UnknownTool."""
     servers = {
         "lastminute": {
             "transport": "stdio",
@@ -80,9 +80,9 @@ async def test_call_tool_unknown_returns_error_string():
     }
     m = McpManager(servers, session_factory=fake_factory)
     # Intentionally do NOT call list_tools first — McpManager must refresh
-    # and still return the error string for a name that doesn't exist anywhere.
-    result = await m.call_tool("nonexistent__tool", {"x": 1})
-    assert "unknown tool" in result
+    # and still raise for a name that doesn't exist anywhere.
+    with pytest.raises(UnknownTool):
+        await m.call_tool("nonexistent__tool", {"x": 1})
 
 
 @pytest.mark.asyncio

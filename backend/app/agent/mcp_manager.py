@@ -10,8 +10,9 @@ from contextlib import asynccontextmanager, nullcontext
 log = logging.getLogger(__name__)
 
 # The remote catalogue rarely changes; re-list it after this long so a tool rename or a
-# failed start-up discovery heals without a restart.
+# failed start-up discovery heals without a restart, and the manifest pin is checked again.
 TOOLS_TTL = 3600.0  # seconds
+HEALTH_TIMEOUT = 15.0  # seconds per server for health(): one hung server hides no other
 
 # shortcut: Cloudflare in front of mcp.lastminute.com answers 403 (challenge) to the mcp-remote,
 # python-httpx and browser User-Agents but lets "node" through. A spoofed UA can stop working at
@@ -25,6 +26,10 @@ class McpToolError(RuntimeError):
 
 class ProviderDisabled(RuntimeError):
     """The server's tools/list does not match its pinned manifest hash: no call is sent."""
+
+
+class UnknownTool(LookupError):
+    """The tool is not in the index (unknown server, not listed or outside the allowlist)."""
 
 
 def manifest_hash(tools) -> str:
@@ -118,7 +123,10 @@ class McpManager:
       indexed, so no code path can reach them. Without ``allow`` every tool is indexed (tests).
     - ``manifest_sha256``: the pinned hash of its tools/list (``manifest_hash``). A different
       manifest disables the server: it is logged as an error and every call raises
-      ProviderDisabled until a manifest with the pinned hash is listed again.
+      ProviderDisabled until a manifest with the pinned hash is listed again. The manifest
+      is listed again at most once per TOOLS_TTL (on the next call after it expires, also
+      for a disabled server) and by ``health``, so the server is enabled again without a
+      restart.
     - ``structured``: read the result from structuredContent instead of the text parts.
     """
 
@@ -131,6 +139,7 @@ class McpManager:
         self.disabled: dict[str, str] = {}  # server -> reason
         self._conns: dict[str, _Connection] = {}
         self._lock = asyncio.Lock()
+        self._list_locks: dict[str, asyncio.Lock] = {}
 
     async def _session(self, server: str):
         """The shared session for `server`, opened on first use and after it dies."""
@@ -195,10 +204,18 @@ class McpManager:
         return [f"{server}__{name}" for name in sorted(listed)
                 if allow is None or name in allow]
 
+    def stale(self, server: str) -> bool:
+        """The server's tools/list is older than TOOLS_TTL or was never listed."""
+        at = self._listed_at.get(server)
+        return at is None or time.monotonic() - at >= TOOLS_TTL
+
     async def discover(self, server: str) -> list[str]:
         """List one server's tools, verify its manifest and index the allowed ones."""
         listed = await self._request(server, lambda s: s.list_tools())
-        names = self._check(server, listed.tools)
+        return self._index_tools(server, listed.tools)
+
+    def _index_tools(self, server: str, tools) -> list[str]:
+        names = self._check(server, tools)
         for ns in self._names.get(server, []):
             self._index.pop(ns, None)
         for ns in names:
@@ -211,8 +228,7 @@ class McpManager:
         Each server's list is cached for TOOLS_TTL. A server that fails is skipped (logged) and
         retried on the next call: one provider down never hides the others."""
         async def one(server):
-            at = self._listed_at.get(server)
-            if at is not None and time.monotonic() - at < TOOLS_TTL:
+            if not self.stale(server):
                 return self._names[server]
             try:
                 return await self.discover(server)
@@ -227,30 +243,31 @@ class McpManager:
         session: {server: number of allowed tools | "disabled" | "unavailable"}."""
         async def one(server, spec):
             try:
-                async with self._factory(spec) as session:
-                    await session.initialize()
-                    listed = await session.list_tools()
+                async with asyncio.timeout(HEALTH_TIMEOUT):
+                    async with self._factory(spec) as session:
+                        await session.initialize()
+                        listed = await session.list_tools()
             except Exception as exc:
                 log.warning("MCP %s health check failed: %s", server, type(exc).__name__)
                 return "unavailable"
-            names = self._check(server, listed.tools)
+            names = self._index_tools(server, listed.tools)
             return "disabled" if server in self.disabled else len(names)
         results = await asyncio.gather(*(one(s, spec) for s, spec in self.servers.items()))
         return dict(zip(self.servers, results))
 
     async def call_tool(self, name: str, arguments: dict) -> str:
         server = name.split("__", 1)[0]
+        if server in self.servers and self.stale(server):
+            # Never listed in this process or TTL expired: list again before the call, so a
+            # changed manifest disables the server first and a matching one enables it again.
+            # The lock keeps it to one tools/list per server when many calls arrive together.
+            async with self._list_locks.setdefault(server, asyncio.Lock()):
+                if self.stale(server):
+                    await self.discover(server)
         if server in self.disabled:
             raise ProviderDisabled(f"{server}: {self.disabled[server]}")
-        if name not in self._index and server in self.servers:
-            # discovery may not have run in this process, or the TTL expired; refresh
-            at = self._listed_at.get(server)
-            if at is None or time.monotonic() - at >= TOOLS_TTL:
-                await self.discover(server)
-                if server in self.disabled:
-                    raise ProviderDisabled(f"{server}: {self.disabled[server]}")
         if name not in self._index:
-            return f"[unknown tool: {name}]"
+            raise UnknownTool(name)
         server, tool = self._index[name]
         res = await self._request(server, lambda s: s.call_tool(tool, arguments))
         parts = [c.text for c in (getattr(res, "content", None) or [])

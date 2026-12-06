@@ -134,8 +134,15 @@ class ProviderRegistry:
         self._breakers: dict[str, _Breaker] = {}
         self._sems: dict[tuple[int, str], asyncio.Semaphore] = {}
 
-    def with_capability(self, capability: str) -> list[Adapter]:
+    def _disabled(self) -> dict[str, str]:
+        """Disabled providers whose manifest is not due for a new check: a stale one stays in,
+        so its next call lists the manifest again and can enable it (McpManager.call_tool)."""
         disabled = getattr(self.mcp, "disabled", {})
+        stale = getattr(self.mcp, "stale", None)
+        return {s: r for s, r in disabled.items() if not (stale and stale(s))}
+
+    def with_capability(self, capability: str) -> list[Adapter]:
+        disabled = self._disabled()
         return [a for a in self.adapters if capability in a.capabilities and a.name not in disabled]
 
     def breaker(self, name: str) -> _Breaker:
@@ -198,13 +205,15 @@ class ProviderRegistry:
             return raw
         return call
 
-    async def search(self, capability: str, queries: list[SearchQuery]
-                     ) -> tuple[list[list], list[dict]]:
+    async def search(self, capability: str, queries: list[SearchQuery],
+                     deadline: float | None = None) -> tuple[list[list], list[dict]]:
         """For each query, the results of every provider with the capability, in registry
         order (offers for the search_* capabilities, dicts of card fields for enrich), and the
-        providers that did not answer, as ProviderError dicts (one per provider)."""
+        providers that did not answer, as ProviderError dicts (one per provider).
+        ``deadline``: seconds per provider and query (default PROVIDER_DEADLINE)."""
+        deadline = PROVIDER_DEADLINE if deadline is None else deadline
         adapters = self.with_capability(capability)
-        disabled = getattr(self.mcp, "disabled", {})
+        disabled = self._disabled()
         failures: dict[str, dict] = {}
 
         def failed(name: str, kind: str, message: str) -> None:
@@ -220,7 +229,7 @@ class ProviderRegistry:
         async def one(adapter, query):
             outcome = _Outcome()
             try:
-                async with asyncio.timeout(PROVIDER_DEADLINE):
+                async with asyncio.timeout(deadline):
                     result = await getattr(adapter, capability)(self._caller(adapter, outcome), query)
             except Exception as exc:
                 err = f"{adapter.name}: {type(exc).__name__}: {exc}"[:300]

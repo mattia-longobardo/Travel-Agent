@@ -64,6 +64,9 @@ class Fli(Adapter):
     capabilities = frozenset({"search_flights"})
     tools = frozenset({SEARCH})
     concurrency = 2  # scraping: keep the request rate towards Google low
+    # Scraping is slow: probe only the first origin and the first slots, so one destination
+    # costs at most MAX_SLOTS calls and fits in PROVIDER_DEADLINE. Kiwi covers the rest.
+    MAX_SLOTS = 2
 
     def server(self, settings) -> dict | None:
         if not settings.fli_mcp_command:
@@ -75,8 +78,8 @@ class Fli(Adapter):
 
     async def search_flights(self, call, q: SearchQuery) -> list[dict]:
         jobs = []
-        for date_from, date_to in q.slots:
-            for origin in q.origins:
+        for date_from, date_to in q.slots[:self.MAX_SLOTS]:
+            for origin in q.origins[:1]:
                 args = {"origin": origin, "destination": q.dest["iata"],
                         "departure_date": date_from, "passengers": q.adults,
                         "sort_by": "CHEAPEST", "currency": EUR, "language": "it", "country": "IT"}

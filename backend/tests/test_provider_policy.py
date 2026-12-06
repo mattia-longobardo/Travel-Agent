@@ -123,3 +123,14 @@ async def test_the_user_is_told_which_source_is_missing():
             "_flight_deeplink": None}
     res = await presenter_node({"ranked": [card], "failures": out["failures"]}, Llm())
     assert "voli (slow)" in res["final_message"]
+
+
+@pytest.mark.asyncio
+async def test_the_caller_can_set_a_shorter_deadline_per_provider(monkeypatch):
+    """Enrichment passes ENRICH_TIMEOUT: a slow provider loses its own extras, not the others'."""
+    monkeypatch.setattr(registry_mod, "PROVIDER_DEADLINE", 10)
+    reg = ProviderRegistry(Mcp(), adapters=(Slow(), Kiwi()), only=("slow", "kiwi"))
+    [[slow, kiwi]], failures = await asyncio.wait_for(
+        reg.search("search_flights", [QUERY], deadline=0.2), 2)
+    assert slow == [] and len(kiwi) == 5
+    assert [f["kind"] for f in failures] == ["timeout"]
