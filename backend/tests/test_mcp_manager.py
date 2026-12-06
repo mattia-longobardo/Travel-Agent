@@ -33,7 +33,7 @@ async def fake_factory(spec):
 
 @pytest.mark.asyncio
 async def test_list_and_call_stdio_spec():
-    """list_openai_tools and call_tool work with a stdio spec dict."""
+    """list_tools and call_tool work with a stdio spec dict."""
     servers = {
         "lastminute": {
             "transport": "stdio",
@@ -42,14 +42,14 @@ async def test_list_and_call_stdio_spec():
         }
     }
     m = McpManager(servers, session_factory=fake_factory)
-    tools = await m.list_openai_tools()
-    assert tools[0]["function"]["name"] == "lastminute__search_flights"
+    tools = await m.list_tools()
+    assert tools[0] == "lastminute__search_flights"
     out = await m.call_tool("lastminute__search_flights", {"origin": "MXP"})
     assert "flight" in out
 
 
 @pytest.mark.asyncio
-async def test_list_openai_tools_is_cached():
+async def test_list_tools_is_cached():
     """The tool list is fetched once and cached: repeated calls must not re-open
     a session (which, for stdio, would re-spawn 'npx mcp-remote' — the latency bug)."""
     calls = {"n": 0}
@@ -62,9 +62,9 @@ async def test_list_openai_tools_is_cached():
     servers = {"lastminute": {"transport": "stdio", "command": "npx",
                               "args": ["-y", "mcp-remote", "https://x"]}}
     m = McpManager(servers, session_factory=counting_factory)
-    await m.list_openai_tools()
-    await m.list_openai_tools()
-    await m.list_openai_tools()
+    await m.list_tools()
+    await m.list_tools()
+    await m.list_tools()
     assert calls["n"] == 1, "tool list must be fetched only once (cached)"
 
 
@@ -79,17 +79,10 @@ async def test_call_tool_unknown_returns_error_string():
         }
     }
     m = McpManager(servers, session_factory=fake_factory)
-    # Intentionally do NOT call list_openai_tools first — McpManager must refresh
+    # Intentionally do NOT call list_tools first — McpManager must refresh
     # and still return the error string for a name that doesn't exist anywhere.
     result = await m.call_tool("nonexistent__tool", {"x": 1})
     assert "unknown tool" in result
-
-
-@pytest.mark.asyncio
-async def test_input_schema_is_exposed_as_parameters():
-    m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=fake_factory)
-    tools = await m.list_openai_tools()
-    assert tools[0]["function"]["parameters"]["properties"] == {"departure": {"type": "string"}}
 
 
 @pytest.mark.asyncio
@@ -113,7 +106,7 @@ async def test_health_bypasses_cache():
         yield FakeSession()
 
     m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=counting_factory)
-    await m.list_openai_tools()
+    await m.list_tools()
     assert await m.health() == ["lastminute__search_flights"]
     assert calls["n"] == 2
 
@@ -136,7 +129,7 @@ async def test_calls_share_one_session():
         yield FakeSession()
 
     m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=counting_factory)
-    await m.list_openai_tools()
+    await m.list_tools()
     for _ in range(3):
         await m.call_tool("lastminute__search_flights", {})
     assert calls["n"] == 1
@@ -190,8 +183,8 @@ async def test_failed_connect_is_retried_on_next_call():
 
     m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=factory)
     with pytest.raises(ConnectionError):
-        await m.list_openai_tools()
-    assert len(await m.list_openai_tools()) == 1
+        await m.list_tools()
+    assert len(await m.list_tools()) == 1
     await m.aclose()
 
 
@@ -210,10 +203,10 @@ async def test_tool_catalogue_expires_after_ttl(monkeypatch):
         yield CountingSession()
 
     m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=factory)
-    await m.list_openai_tools()
-    await m.list_openai_tools()
+    await m.list_tools()
+    await m.list_tools()
     assert lists["n"] == 1
     monkeypatch.setattr(mm, "TOOLS_TTL", 0.0)
-    await m.list_openai_tools()
+    await m.list_tools()
     assert lists["n"] == 2
     await m.aclose()

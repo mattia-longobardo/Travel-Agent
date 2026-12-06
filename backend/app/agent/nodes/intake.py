@@ -27,44 +27,67 @@ REPHRASE_MESSAGE = ("Non sono riuscito a elaborare la tua richiesta in questo mo
                     "e con che budget a persona.")
 
 
-def _system_prompt(today: str) -> str:
-    return (
-        f"Sei l'agente di Intake di un assistente di viaggio. Oggi è {today}. "
-        "Estrai dalla richiesta dell'utente un brief JSON con i campi: "
-        "date_from (YYYY-MM-DD), date_to (YYYY-MM-DD), dates_flexible (bool), "
-        "window_from (YYYY-MM-DD|null), window_to (YYYY-MM-DD|null), nights (int|null), "
-        "adults (int), children_ages (list[int]), budget_per_person (float|null in EUR), "
-        "min_stars (int|null), "
-        "preferred_hotels (list[str]: nomi di hotel SPECIFICI citati dall'utente, [] se nessuno), "
-        "no_flight (bool: true se l'utente vuole viaggiare SENZA aereo — in auto, treno, "
-        "on the road, via terra — altrimenti false), "
-        "search_mode (str: 'hotel_only' se l'utente vuole SOLO l'alloggio/hotel — è già sul "
-        "posto, ha già il volo, o viaggia via terra; 'flight_only' se vuole SOLO il volo — "
-        "ha già dove dormire o cerca soltanto biglietti aerei; altrimenti 'flight_hotel'. "
-        "Usa l'indicazione PIÙ RECENTE dell'utente se cambia idea), "
-        "accommodation_type (str: 'hotel' se vuole solo hotel/resort, 'home' se vuole solo "
-        "case/appartamenti/affitti brevi, 'both' se accetta entrambi o non specifica), "
-        "accommodation_area (str|null: quartiere, zona o località SPECIFICA in cui vuole "
-        "l'alloggio, es. 'Trastevere', 'Costa Adeje', 'centro storico'; non confonderla con "
-        "la città/destinazione generale. Usa null se non è indicata e stringa vuota se "
-        "l'utente annulla esplicitamente una zona scelta in precedenza), "
-        "destination_hint (str, anche vago). "
-        "Se l'utente nomina uno o più hotel precisi (es. 'l'hotel Anantara Qasr Al Sareb'), "
-        "mettili in preferred_hotels. NON inventarli. "
-        "Risolvi SEMPRE le espressioni temporali relative o in linguaggio naturale in date "
-        "ASSOLUTE nel futuro rispetto a oggi; se l'anno non è indicato usa la prossima occorrenza. "
-        "Distingui la DURATA del viaggio (nights) dalla FINESTRA in cui può cadere "
-        "(window_from..window_to). Se l'utente indica una finestra ampia (es. 'ultime due "
-        "settimane di agosto', 'a settembre', 'in estate') senza specificare quante notti, NON "
-        "usare l'intero intervallo come durata: imposta nights a una durata tipica di 7, "
-        "window_from/window_to ALL'INTERA finestra, date_from all'inizio della finestra e date_to "
-        "nights giorni dopo, e dates_flexible=true. Se invece la durata è esplicita ('10 giorni', "
-        "'un weekend', 'due settimane di vacanza') usala come nights. Esempio: 'una settimana nelle "
-        "ultime due settimane di agosto' → window_from 2026-08-18, window_to 2026-08-31, nights 7, "
-        "date_from 2026-08-18, date_to 2026-08-25, dates_flexible=true. Quando le date sono fisse, "
-        "window_from=date_from e window_to=date_to. Imposta date_from a null SOLO se non c'è alcun "
-        "riferimento temporale. NON inventare il budget: se non indicato, budget_per_person=null."
-    )
+# Static, so the prompt cache can reuse it (with the schema) across turns and users; today's
+# date goes in the user message.
+SYSTEM_PROMPT = (
+    "Sei l'agente di Intake di un assistente di viaggio. La data di oggi è nella prima "
+    "riga del messaggio. "
+    "Estrai dalla richiesta dell'utente un brief JSON con i campi: "
+    "date_from (YYYY-MM-DD), date_to (YYYY-MM-DD), dates_flexible (bool), "
+    "window_from (YYYY-MM-DD|null), window_to (YYYY-MM-DD|null), nights (int|null), "
+    "adults (int), children_ages (list[int]), budget_per_person (float|null in EUR), "
+    "min_stars (int|null), "
+    "preferred_hotels (list[str]: nomi di hotel SPECIFICI citati dall'utente, [] se nessuno), "
+    "no_flight (bool: true se l'utente vuole viaggiare SENZA aereo — in auto, treno, "
+    "on the road, via terra — altrimenti false), "
+    "search_mode (str: 'hotel_only' se l'utente vuole SOLO l'alloggio/hotel — è già sul "
+    "posto, ha già il volo, o viaggia via terra; 'flight_only' se vuole SOLO il volo — "
+    "ha già dove dormire o cerca soltanto biglietti aerei; altrimenti 'flight_hotel'. "
+    "Usa l'indicazione PIÙ RECENTE dell'utente se cambia idea), "
+    "accommodation_type (str: 'hotel' se vuole solo hotel/resort, 'home' se vuole solo "
+    "case/appartamenti/affitti brevi, 'both' se accetta entrambi o non specifica), "
+    "accommodation_area (str|null: quartiere, zona o località SPECIFICA in cui vuole "
+    "l'alloggio, es. 'Trastevere', 'Costa Adeje', 'centro storico'; non confonderla con "
+    "la città/destinazione generale. Usa null se non è indicata e stringa vuota se "
+    "l'utente annulla esplicitamente una zona scelta in precedenza), "
+    "destination_hint (str, anche vago). "
+    "Se l'utente nomina uno o più hotel precisi (es. 'l'hotel Anantara Qasr Al Sareb'), "
+    "mettili in preferred_hotels. NON inventarli. "
+    "Risolvi SEMPRE le espressioni temporali relative o in linguaggio naturale in date "
+    "ASSOLUTE nel futuro rispetto a oggi; se l'anno non è indicato usa la prossima occorrenza. "
+    "Distingui la DURATA del viaggio (nights) dalla FINESTRA in cui può cadere "
+    "(window_from..window_to). Se l'utente indica una finestra ampia (es. 'ultime due "
+    "settimane di agosto', 'a settembre', 'in estate') senza specificare quante notti, NON "
+    "usare l'intero intervallo come durata: imposta nights a una durata tipica di 7, "
+    "window_from/window_to ALL'INTERA finestra, date_from all'inizio della finestra e date_to "
+    "nights giorni dopo, e dates_flexible=true. Se invece la durata è esplicita ('10 giorni', "
+    "'un weekend', 'due settimane di vacanza') usala come nights. Esempio: 'una settimana nelle "
+    "ultime due settimane di agosto' → window_from 2026-08-18, window_to 2026-08-31, nights 7, "
+    "date_from 2026-08-18, date_to 2026-08-25, dates_flexible=true. Quando le date sono fisse, "
+    "window_from=date_from e window_to=date_to. Imposta date_from a null SOLO se non c'è alcun "
+    "riferimento temporale. NON inventare il budget: se non indicato, budget_per_person=null. "
+    # Worked examples: they make the static prefix longer than the 1,024-token minimum of the
+    # prompt cache, so every turn after the first reads it from the cache.
+    "\n\nEsempi (con oggi = 2026-12-06; i campi non indicati seguono le regole sopra):\n"
+    "1. 'tre notti ad Amsterdam il ponte del 25 aprile, in 3, max 500 a testa' → date_from "
+    "2027-04-24, date_to 2027-04-27, dates_flexible=false, window_from 2027-04-24, window_to "
+    "2027-04-27, nights 3, adults 3, budget_per_person 500, search_mode 'flight_hotel', "
+    "destination_hint 'Amsterdam'.\n"
+    "2. 'abbiamo già i biglietti per Barcellona, ci serve una casa al Born dal 12 al 16 "
+    "ottobre, siamo 4 amici' → search_mode 'hotel_only', accommodation_type 'home', "
+    "accommodation_area 'Born', date_from 2027-10-12, date_to 2027-10-16, window uguale, "
+    "nights 4, adults 4, budget_per_person null.\n"
+    "3. 'giro della Puglia in treno a settembre, dieci giorni, io e mia moglie con due figli "
+    "di 8 e 11 anni, hotel almeno 3 stelle' → no_flight=true, search_mode 'hotel_only', "
+    "nights 10, window_from 2027-09-01, window_to 2027-09-30, date_from 2027-09-01, date_to "
+    "2027-09-11, dates_flexible=true, adults 2, children_ages [8, 11], min_stars 3, "
+    "destination_hint 'Puglia'.\n"
+    "4. Più messaggi: 'montagna a Natale' poi 'meglio solo il volo, l'hotel ce l'ho' → "
+    "search_mode 'flight_only' (vale l'indicazione più recente), window_from 2026-12-20, "
+    "window_to 2027-01-06, nights 7, dates_flexible=true, destination_hint 'montagna'.\n"
+    "5. 'Hotel Danieli a Venezia, 2 notti a San Valentino' → preferred_hotels ['Hotel "
+    "Danieli'], destination_hint 'Venezia', date_from 2027-02-13, date_to 2027-02-15, nights 2."
+)
 
 # Domande pre-compilate per i campi obbligatori mancanti
 PRECOMPILED = {
@@ -132,8 +155,9 @@ def _nights(explicit, date_from: str | None, date_to: str | None) -> int:
 async def intake_node(state, llm) -> dict:
     user_text = " ".join(m["content"] for m in state.get("messages", []) if m["role"] == "user")
     try:
-        brief = await llm.complete_json(_system_prompt(date.today().isoformat()), user_text,
-                                        schema=BRIEF_SCHEMA)
+        brief = await llm.complete_json(
+            SYSTEM_PROMPT, f"Oggi è {date.today().isoformat()}.\n\n{user_text}",
+            schema=BRIEF_SCHEMA)
     except Exception:
         # LLM down, timed out or refused: end the turn asking to rephrase instead of failing
         # the run. Previous cards are cleared so they are not shown again with this message.

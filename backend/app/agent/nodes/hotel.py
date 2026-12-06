@@ -177,7 +177,7 @@ def normalize_hotels(raw: str, adults: int = 1, min_stars: int | None = None,
     return out
 
 
-async def hotel_node(state, llm=None, mcp=None) -> dict:
+async def hotel_node(state, mcp=None) -> dict:
     hotels: dict[str, list[dict]] = {}
     if mcp is None:
         return {"hotels": hotels}

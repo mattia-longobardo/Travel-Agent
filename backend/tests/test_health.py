@@ -71,11 +71,11 @@ class _ListMcp:
     def __init__(self, fail):
         self.fail, self.listed = fail, 0
 
-    async def list_openai_tools(self):
+    async def list_tools(self):
         self.listed += 1
         if self.fail:
             raise ConnectionError("403")
-        return [{"function": {"name": "lastminute__search_flights"}}]
+        return ["lastminute__search_flights"]
 
 
 @pytest.mark.asyncio

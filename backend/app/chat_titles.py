@@ -42,7 +42,8 @@ def _extract_title(raw: str) -> str:
     return clean_chat_title(raw)
 
 
-async def generate_chat_title(first_message: str, client: Any | None, model: str) -> str:
+async def generate_chat_title(first_message: str, client: Any | None, model: str,
+                              reasoning_effort: str = "") -> str:
     fallback = fallback_chat_title(first_message)
     if client is None:
         return fallback
@@ -66,6 +67,7 @@ async def generate_chat_title(first_message: str, client: Any | None, model: str
                     {"role": "user", "content": user},
                 ],
                 response_format={"type": "json_object"},
+                **({"reasoning_effort": reasoning_effort} if reasoning_effort else {}),
             ),
             timeout=_TITLE_TIMEOUT_SECS,
         )

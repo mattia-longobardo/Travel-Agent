@@ -27,7 +27,7 @@ class StubLLM:
     async def complete_text(self, system, user): return "Proposte pronte."
 
 class StubMcp:
-    async def list_openai_tools(self): return []
+    async def list_tools(self): return []
     async def call_tool(self, name, args):
         if name.endswith("search_flight_and_hotel_package"):
             return json.dumps({"products_summary": [

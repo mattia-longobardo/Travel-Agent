@@ -3,14 +3,18 @@ from app.agent.stream import run_graph_events
 
 
 class FakeGraph:
-    """Simula astream emettendo aggiornamenti per nodo."""
+    """Simula astream(stream_mode="tasks"): un evento di inizio e uno di fine per nodo."""
     def __init__(self, updates, final):
         self._updates = updates
         self._final = final
 
-    async def astream(self, state, config, stream_mode="updates"):
-        for u in self._updates:
-            yield u
+    async def astream(self, state, config, stream_mode="tasks"):
+        assert stream_mode == "tasks"
+        for i, u in enumerate(self._updates):
+            for node, result in u.items():
+                yield {"id": f"t{i}", "name": node, "input": {}, "triggers": ()}
+                yield {"id": f"t{i}", "name": node, "error": None, "result": result,
+                       "interrupts": []}
 
     async def aget_state(self, config):
         return type("S", (), {"values": self._final})()
@@ -144,3 +148,17 @@ async def test_events_emit_question_and_stop():
     assert any(e["type"] == "question" for e in evs)
     assert evs[-1]["type"] == "done"
     assert not any(e["type"] == "package" for e in evs)
+
+
+@pytest.mark.asyncio
+async def test_running_before_done_and_node_spans_recorded():
+    from app.agent import telemetry
+    updates = [{"intake": {}}, {"scout": {}}]
+    tok = telemetry.start_run()
+    evs = [e async for e in run_graph_events(FakeGraph(updates, {}), {}, "t1")]
+    spans = telemetry.snapshot()["spans"]
+    telemetry.reset(tok)
+    steps = [(e["agent"], e["status"]) for e in evs if e["type"] == "agent_step"]
+    assert steps == [("intake", "running"), ("intake", "done"),
+                     ("scout", "running"), ("scout", "done")]
+    assert [(s["kind"], s["name"]) for s in spans] == [("node", "intake"), ("node", "scout")]

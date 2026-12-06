@@ -32,9 +32,9 @@ def build_graph(llm, mcp, checkpointer=None, llm_fast=None):
     llm_fast = llm_fast or llm
     async def _intake(s): return await intake_node(s, llm_fast)
     async def _scout(s): return await scout_node(s, llm_fast)
-    async def _flight(s): return await flight_node(s, llm, mcp)
-    async def _hotel(s): return await hotel_node(s, llm, mcp)
-    async def _package(s): return await package_node(s, llm, mcp)
+    async def _flight(s): return await flight_node(s, mcp)
+    async def _hotel(s): return await hotel_node(s, mcp)
+    async def _package(s): return await package_node(s, mcp)
     async def _optimizer(s): return await optimizer_node(s)
     async def _presenter(s): return await presenter_node(s, llm, mcp)
 

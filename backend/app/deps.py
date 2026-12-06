@@ -79,8 +79,10 @@ def set_checkpointer(checkpointer) -> None:
 @lru_cache
 def get_graph():
     settings = get_settings()
-    llm = OpenAILLM(get_openai(), settings.openai_model)
-    llm_fast = OpenAILLM(get_openai(), settings.openai_model_fast)
+    effort = settings.openai_reasoning_effort
+    llm = OpenAILLM(get_openai(), settings.openai_model, settings.openai_model_fallback, effort)
+    llm_fast = OpenAILLM(get_openai(), settings.openai_model_fast,
+                         settings.openai_model_fast_fallback, effort)
     mcp = get_mcp()
     if _checkpointer is not None:
         checkpointer = _checkpointer

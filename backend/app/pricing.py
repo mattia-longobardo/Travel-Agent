@@ -4,8 +4,10 @@ OpenAI exposes no pricing API, so prices are scraped at runtime from the
 official pricing page (https://developers.openai.com/api/docs/pricing) and
 cached to disk; ``FALLBACK_PRICING`` seeds the table and keeps costing working
 when the page is unreachable or a model disappears from it.
-Telemetry does not track cached-input tokens, so the full input rate is applied
-to prompt_tokens (a slight overestimate); cost is an estimate.
+Prompt tokens are split by the usage details of each call: cached tokens at the
+cached-input rate, tokens written to the prompt cache at the cache-write rate
+(GPT-5.6+), the rest at the input rate. Rows without the split pay the full input
+rate. Cost is an estimate.
 """
 from __future__ import annotations
 
@@ -25,17 +27,27 @@ PRICING_URL = "https://developers.openai.com/api/docs/pricing"
 CACHE_FILE = Path(tempfile.gettempdir()) / "openai_pricing_cache.json"
 CACHE_TTL_SECONDS = 24 * 3600
 
-# Snapshot of the pricing page, last verified 2026-07-16.
+# Standard tier, checked 2026-12-06 on the pricing page and the model pages
+# (developers.openai.com/api/docs/models/<model>). The pricing page shows only some models
+# in its Standard table, so the models this app uses must be here.
 FALLBACK_PRICING: dict[str, dict] = {
+    "gpt-6.2-astra": {"input": 8.00, "output": 40.00, "cached_input": 0.40, "cache_write": 10.00},
+    "gpt-6.2-sol": {"input": 2.00, "output": 10.00, "cached_input": 0.10, "cache_write": 2.50},
+    "gpt-6-astra": {"input": 10.00, "output": 50.00, "cached_input": 1.00, "cache_write": 12.50},
+    "gpt-6.1-sol": {"input": 2.00, "output": 10.00, "cached_input": 0.10, "cache_write": 2.50},
+    # Defaults of OPENAI_MODEL* (config.py).
+    "gpt-6.1-terra": {"input": 1.00, "output": 5.00, "cached_input": 0.05, "cache_write": 1.25},
+    "gpt-6-luna": {"input": 0.10, "output": 0.50, "cached_input": 0.01, "cache_write": 0.125},
+    # Older models, checked 2026-07-16 (input and output only).
     "gpt-5.6-sol": {"input": 5.00, "output": 30.00},
     "gpt-5.6-terra": {"input": 2.50, "output": 15.00},
     "gpt-5.6-luna": {"input": 1.00, "output": 6.00},
     "gpt-5.5": {"input": 5.00, "output": 30.00},
     "gpt-5.5-pro": {"input": 30.00, "output": 180.00},
     "gpt-5.4": {"input": 2.50, "output": 15.00},
-    # Defaults of OPENAI_MODEL / OPENAI_MODEL_FAST (config.py); OpenAI list prices.
-    "gpt-4.1": {"input": 2.00, "output": 8.00},
-    "gpt-4.1-mini": {"input": 0.40, "output": 1.60},
+    # Models of v0.2.0 (rows already in run_telemetry); no cache-write charge.
+    "gpt-4.1": {"input": 2.00, "output": 8.00, "cached_input": 0.50},
+    "gpt-4.1-mini": {"input": 0.40, "output": 1.60, "cached_input": 0.10},
 }
 
 # Live table used by cost_usd and the admin analytics queries. Updated in
@@ -52,12 +64,17 @@ class _TableParser(HTMLParser):
     def __init__(self):
         super().__init__()
         self.tables: list[list[list[str]]] = []
+        self._pane: str | None = None
         self._table: list[list[str]] | None = None
         self._row: list[str] | None = None
         self._cell: str | None = None
 
     def handle_starttag(self, tag, attrs):
-        if tag == "table":
+        a = dict(attrs)
+        if a.get("data-content-switcher-pane"):
+            self._pane = a.get("data-value")
+        # Tables of the other tiers (batch, flex, fast...) are skipped: same models, other prices.
+        if tag == "table" and self._pane in (None, "standard"):
             self._table = []
         elif tag == "tr" and self._table is not None:
             self._row = []
@@ -88,9 +105,9 @@ def _price(cell: str) -> float | None:
 def parse_pricing_html(html: str) -> dict[str, dict]:
     """Extract {model: {input, output}} (USD per 1M tokens) from the page.
 
-    The page repeats the same table shape for standard, batch and priority
-    tiers in that order; keeping the first occurrence of each model yields the
-    standard tier (and the short-context rate for context-tiered rows).
+    Only the Standard tier is read; keeping the first occurrence of each model
+    yields the short-context rate for context-tiered rows. "Cached input" and
+    "30m write" are read when the table has them.
     """
     parser = _TableParser()
     parser.feed(html)
@@ -101,6 +118,8 @@ def parse_pricing_html(html: str) -> dict[str, dict]:
             continue
         m_i, in_i = header.index("Model"), header.index("Input")
         out_i = header.index("Output")
+        extra = {k: header.index(col) for k, col in
+                 (("cached_input", "Cached input"), ("cache_write", "30m write")) if col in header}
         for row in table[table.index(header) + 1:]:
             # Cells swallowed by a rowspan in a leading column shift the row.
             shift = len(header) - len(row)
@@ -113,6 +132,10 @@ def parse_pricing_html(html: str) -> dict[str, dict]:
             if inp is None or out is None:
                 continue
             prices[name] = {"input": inp, "output": out}
+            for k, i in extra.items():
+                v = _price(row[i - shift]) if 0 <= i - shift < len(row) else None
+                if v is not None:
+                    prices[name][k] = v
     if len(prices) < 3:
         raise ValueError("pricing page yielded too few models; layout changed?")
     return prices
@@ -166,20 +189,31 @@ def refresh_pricing(force: bool = False) -> bool:
     return True
 
 
-def cost_usd(model: str | None, prompt_tokens: int, completion_tokens: int) -> float | None:
+def cost_usd(model: str | None, prompt_tokens: int, completion_tokens: int,
+             cached_tokens: int = 0, cache_write_tokens: int = 0) -> float | None:
     price = MODEL_PRICING.get(model or "")
     if price is None:
         return None
-    return round(prompt_tokens / 1_000_000 * price["input"]
-                 + completion_tokens / 1_000_000 * price["output"], 6)
+    inp = price["input"]
+    uncached = max(prompt_tokens - cached_tokens - cache_write_tokens, 0)
+    return round((uncached * inp
+                  + cached_tokens * price.get("cached_input", inp)
+                  + cache_write_tokens * price.get("cache_write", inp)
+                  + completion_tokens * price["output"]) / 1_000_000, 6)
 
 
 def run_cost_usd(usage_by_model: dict) -> float | None:
     """Cost of one run, each model's tokens at that model's price; None if one is unpriced."""
     total = 0.0
     for model, u in usage_by_model.items():
-        cost = cost_usd(model, int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)))
+        cost = cost_usd(model, *usage_counts(u))
         if cost is None:
             return None
         total += cost
     return round(total, 6)
+
+
+def usage_counts(u: dict) -> tuple[int, int, int, int]:
+    """(prompt, completion, cached, cache_write) tokens of one usage_by_model entry."""
+    return tuple(int(u.get(k, 0) or 0) for k in
+                 ("prompt_tokens", "completion_tokens", "cached_tokens", "cache_write_tokens"))

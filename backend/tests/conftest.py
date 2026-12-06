@@ -40,3 +40,14 @@ async def app_client():
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="https://t") as c:
         yield c
+
+
+@pytest.fixture(autouse=True)
+def _no_search_cache():
+    """No search cache by default: a result cached by one test must not answer another.
+    tests/test_search_cache.py installs its own."""
+    from app.agent import search
+    from app.agent.search_cache import SearchCache
+    search.set_search_cache(SearchCache(fakeredis.aioredis.FakeRedis(), ttl_secs=0))
+    yield
+    search.set_search_cache(None)

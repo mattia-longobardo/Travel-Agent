@@ -208,7 +208,7 @@ def normalize_packages(raw: str, adults: int = 1,
     return [p for p in out if p["price_per_person"] is not None]
 
 
-async def package_node(state, llm=None, mcp=None) -> dict:
+async def package_node(state, mcp=None) -> dict:
     packages: dict[str, list[dict]] = {}
     if mcp is None:
         return {"packages": packages}

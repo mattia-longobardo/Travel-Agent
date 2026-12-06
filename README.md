@@ -5,9 +5,11 @@ Self-hosted AI travel planning assistant on `travel.longobardo.me`. A LangGraph 
 ## Architecture
 
 - **Backend** (`backend/`, FastAPI): a LangGraph state machine with 7 agents in sequence: Intake (parses the query, origin from browser geolocation), Destination Scout, Flight, Hotel, Package, Budget Optimizer, Presenter. Each agent has a scoped subset of the lastminute tools. The agent state is checkpointed to PostgreSQL (`AsyncPostgresSaver`, `checkpoint_*` tables, see Data retention).
-- **SSE contract**: `POST /api/chats/{chat_id}/messages` streams JSON lines: `agent_step`, `question` (stops the stream), `package`, `message`, `done`.
+- **SSE contract**: `POST /api/chats/{chat_id}/messages` streams JSON lines: `agent_step` (`running` when a node starts, `done` when it ends), `question` (stops the stream), `package`, `message`, `done`.
 - **Frontend** (`frontend/`, Next.js 16, React 19, Tailwind v4, shadcn/ui): `/login` and the chat at `/` (agent timeline, question chips, package cards).
-- **Data**: shared PostgreSQL (`db_internal`) for users, chats, messages and settings; shared Redis (DB index 4) for sessions.
+- **Data**: shared PostgreSQL (`db_internal`) for users, chats, messages and settings; shared Redis DB 4 for sessions and DB 8 for the search cache.
+- **Search cache** (`app/agent/search_cache.py`): the results of the MCP search tools stay in Redis for `SEARCH_CACHE_TTL_SECS` (default 15 min), key `search:<provider>:<tool>:<sha256 of the sorted arguments>`; identical calls in flight run once. Errors are not cached. Checkout (cart and link) always calls the provider, so the price is checked again.
+- **Telemetry** (`run_telemetry`, Analytics): per run, tokens per model with `cached_tokens`, search cache hits and misses, and `spans` (one per node, MCP call and LLM call: start, duration, outcome).
 - **Image**: one container (`travel-agent`). `entrypoint.sh` runs the migrations, then FastAPI on `:8000` and Next.js on `:3000`; Next.js proxies `/api` to the backend on loopback. Traefik routes to `:3000` on `proxy_public`.
 
 ## Run
@@ -32,10 +34,19 @@ Copy `.env.example` to `.env` and fill it in. On the homeserver the variables ar
 | `SESSION_SECRET` | Session signing key (32+ chars) |
 | `POSTGRES_USER`, `POSTGRES_DB`, `DB_TRAVEL_PASSWORD` | Shared PostgreSQL |
 | `TRAVEL_AGENT_REDIS_PASSWORD` | Shared Redis |
-| `TRAVEL_AGENT_OPENAI_API_KEY`, `OPENAI_MODEL` | LLM calls |
+| `TRAVEL_AGENT_OPENAI_API_KEY` | LLM calls |
+| `OPENAI_MODEL`, `OPENAI_MODEL_FALLBACK` | Presenter summary (default `gpt-6.1-terra`, fallback `gpt-6-luna`) |
+| `OPENAI_MODEL_FAST`, `OPENAI_MODEL_FAST_FALLBACK` | Intake, scout, chat title (default `gpt-6-luna`, fallback `gpt-6.1-terra`) |
+| `OPENAI_REASONING_EFFORT` | `reasoning_effort` of every call (default `none`; empty for models without reasoning) |
+| `SEARCH_CACHE_TTL_SECS`, `SEARCH_CACHE_REDIS_DB` | Search cache lifetime (default `900`, `0` disables it) and Redis DB (default `8`) |
 | `LASTMINUTE_MCP_URL` | lastminute MCP endpoint (anonymous search) |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | First admin, created at startup (`ADMIN_PASSWORD`: at least 12 characters) |
 | `CHECKPOINT_RETENTION_DAYS` | Days of inactivity before the agent state of a chat is deleted (default `90`, minimum `1`) |
+
+## Models and prompt caching
+
+- **Choice** (2026-12-06, prices per 1M tokens input/output): `gpt-6-luna` ($0.10/$0.50) for the short JSON classifiers, `gpt-6.1-terra` ($1/$5, "clear, natural writing") for the summary. On the test conversations they match `gpt-4.1`/`gpt-4.1-mini` in quality at about a third of the cost. A failed call is sent again to the fallback model of its tier; if that fails too, the node uses its deterministic answer.
+- **Prompt caching** (GPT-5.6 and later): every request puts the static system prompt in a `developer` message with an explicit cache breakpoint (`prompt_cache_options.mode = explicit`), so only the static prefix is written to the cache (1.25× the input price, once per 30 min) and read at 0.05–0.1×; the variable part after it is never written. A prefix is cached only from 1,024 tokens: today only the Intake prompt (with its examples) is long enough, and it runs on every turn. Keep dynamic values (dates, user data) out of the system prompts. Models that reject the cache options (e.g. `gpt-4.1`) get a plain request.
 
 ## Data retention
 
