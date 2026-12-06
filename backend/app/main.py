@@ -2,12 +2,12 @@ import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 from app.routers import auth, admin, chats, agent, chat_groups, me, go, properties
 from app.db import SessionLocal
 from app.config import get_settings
-from app.deps import get_mcp, set_checkpointer
+from app.deps import get_mcp, require_admin, set_checkpointer
 from app.bootstrap import clear_stale_run_flags, ensure_admin
 from app.pricing import refresh_pricing
 
@@ -82,23 +82,25 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     # Separate from /api/health on purpose: a lastminute outage must not mark the container
-    # unhealthy (autoheal would restart it for nothing). Cached so the probe can't be used to
-    # flood the upstream MCP.
+    # unhealthy (autoheal would restart it for nothing). Admin only and single-flight with a
+    # 30 s cache, so the probe can't be used to flood the upstream MCP.
     mcp_health: dict = {"at": 0.0, "body": None}
+    mcp_health_lock = asyncio.Lock()
 
-    @app.get("/api/health/mcp")
+    @app.get("/api/health/mcp", dependencies=[Depends(require_admin)])
     async def health_mcp():
-        now = time.monotonic()
-        if mcp_health["body"] is None or now - mcp_health["at"] > MCP_HEALTH_TTL:
-            try:
-                async with asyncio.timeout(20):
-                    tools = await get_mcp().health()
-                body = {"status": "ok", "tools": len(tools)}
-            except Exception as exc:
-                log.warning("MCP health check failed: %s", type(exc).__name__)
-                body = {"status": "unavailable"}
-            mcp_health.update(at=now, body=body)
-        body = mcp_health["body"]
+        async with mcp_health_lock:
+            now = time.monotonic()
+            if mcp_health["body"] is None or now - mcp_health["at"] > MCP_HEALTH_TTL:
+                try:
+                    async with asyncio.timeout(20):
+                        tools = await get_mcp().health()
+                    body = {"status": "ok", "tools": len(tools)}
+                except Exception as exc:
+                    log.warning("MCP health check failed: %s", type(exc).__name__)
+                    body = {"status": "unavailable"}
+                mcp_health.update(at=now, body=body)
+            body = mcp_health["body"]
         return JSONResponse(body, status_code=200 if body["status"] == "ok" else 503)
 
     app.include_router(auth.router)

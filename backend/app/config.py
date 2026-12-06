@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     openai_model_fast: str = "gpt-4.1-mini"
     lastminute_mcp_url: str = "https://mcp.lastminute.com/mcp"
     admin_username: str = "admin"
-    admin_password: str = Field(min_length=1)
+    admin_password: str = Field(min_length=12)
     admin_email: str = "admin@example.com"
 
     @property

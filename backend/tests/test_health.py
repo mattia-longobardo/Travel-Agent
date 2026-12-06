@@ -1,3 +1,4 @@
+import asyncio
 import httpx
 import pytest
 from app.main import create_app
@@ -22,18 +23,48 @@ class _Mcp:
         return ["lastminute__search_flights"]
 
 
+async def _admin(c):
+    await c.post("/api/auth/login", json={"email": "a@x", "password": "pw"})
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail,code,status", [(False, 200, "ok"), (True, 503, "unavailable")])
-async def test_health_mcp(monkeypatch, fail, code, status):
+async def test_health_mcp(monkeypatch, app_client, fail, code, status):
     mcp = _Mcp(fail)
     monkeypatch.setattr("app.main.get_mcp", lambda: mcp)
-    transport = httpx.ASGITransport(app=create_app())
-    async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
-        r = await c.get("/api/health/mcp")
-        await c.get("/api/health/mcp")
+    await _admin(app_client)
+    r = await app_client.get("/api/health/mcp")
+    await app_client.get("/api/health/mcp")
     assert r.status_code == code
     assert r.json()["status"] == status
     assert mcp.calls == 1  # second probe served from the cache
+
+
+@pytest.mark.asyncio
+async def test_health_mcp_requires_admin(monkeypatch, app_client):
+    mcp = _Mcp()
+    monkeypatch.setattr("app.main.get_mcp", lambda: mcp)
+    assert (await app_client.get("/api/health/mcp")).status_code == 401
+    await app_client.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
+    assert (await app_client.get("/api/health/mcp")).status_code == 403
+    assert mcp.calls == 0
+
+
+class _SlowMcp(_Mcp):
+    async def health(self):
+        self.calls += 1
+        await asyncio.sleep(0.05)
+        return ["t"]
+
+
+@pytest.mark.asyncio
+async def test_health_mcp_single_flight(monkeypatch, app_client):
+    mcp = _SlowMcp()
+    monkeypatch.setattr("app.main.get_mcp", lambda: mcp)
+    await _admin(app_client)
+    rs = await asyncio.gather(*(app_client.get("/api/health/mcp") for _ in range(20)))
+    assert all(r.status_code == 200 for r in rs)
+    assert mcp.calls == 1  # concurrent probes wait for the one refresh and read the cache
 
 
 class _ListMcp:
