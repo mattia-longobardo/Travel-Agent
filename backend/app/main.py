@@ -8,6 +8,7 @@ from app.routers import auth, admin, chats, agent, chat_groups, me, go, properti
 from app.db import SessionLocal
 from app.config import get_settings
 from app.deps import get_mcp, require_admin, set_checkpointer
+from app.checkpoint_retention import retention_loop
 from app.bootstrap import clear_stale_run_flags, ensure_admin
 from app.pricing import refresh_pricing
 
@@ -65,10 +66,13 @@ async def lifespan(app: FastAPI):
         set_checkpointer(saver)
         await _mcp_readiness()
         pricing_task = asyncio.create_task(_pricing_refresher())
+        retention_task = asyncio.create_task(
+            retention_loop(saver.conn, settings.checkpoint_retention_days))
         try:
             yield
         finally:
             pricing_task.cancel()
+            retention_task.cancel()
             await get_mcp().aclose()
             set_checkpointer(None)
 

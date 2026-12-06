@@ -65,7 +65,7 @@ All must pass, with timeout `300s` (GitOps `--wait`):
 
 - Code rollback: revert the Homelab commit that changed the version (the previous version + digest comes back); the GitOps also rolls back by itself when `--wait` fails.
 - Data: shared PostgreSQL, no backup of its own; a migration is restored only from a dump taken before the deploy (`git-policy` §6 #1).
-- Agent state: at start-up `AsyncPostgresSaver.setup()` creates or migrates the `checkpoint_*` tables in the `travel` DB (not Alembic). A rollback to a version with `MemorySaver` leaves them unused.
+- Agent state: at start-up `AsyncPostgresSaver.setup()` creates or migrates the `checkpoint_*` tables in the `travel` DB (not Alembic). A rollback to a version with `MemorySaver` leaves them unused. A daily job deletes orphan and inactive threads (README "Data retention").
 - Notification: `homelab-notify travel-agent "<text>"`
 
 ## Exceptions to the skill
