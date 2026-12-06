@@ -14,7 +14,7 @@ Follow skill `coding-hygiene` and the "Coding hygiene" section of `/home/mattia/
 |---|---|
 | `make install` | `npm ci --legacy-peer-deps` in `frontend/` |
 | `make lint` | ESLint on the frontend |
-| `make test` | backend pytest (SQLite + fakeredis, through uv) and frontend vitest |
+| `make test` | backend pytest (SQLite + fakeredis, through uv with `uv.lock`) and frontend vitest |
 | `make ci` | install, lint, test: the only step of `.github/workflows/ci.yml` |
 
 ## Repo
@@ -31,7 +31,7 @@ Follow skill `coding-hygiene` and the "Coding hygiene" section of `/home/mattia/
 
 | Changed files | Module | Command | Used by |
 |---|---|---|---|
-| `backend/**` | `backend/tests/` | `cd backend && uv run --no-project --python 3.12 --with-editable '.[dev]' pytest -q` | — |
+| `backend/**` | `backend/tests/` | `cd backend && uv run --frozen --extra dev pytest -q` | — |
 | `frontend/**` | `frontend/__tests__/` | `cd frontend && npm test` | — |
 
 ## Critical or shared code
@@ -40,7 +40,7 @@ A file in this list starts the full suite:
 
 - Data: `backend/alembic/**`, `backend/app/models.py`
 - Auth: `backend/app/security.py`, `backend/app/sessions.py`, `frontend/middleware.ts`
-- Dependencies: `backend/pyproject.toml`, `frontend/package.json`, `frontend/package-lock.json`, `Dockerfile`
+- Dependencies: `backend/pyproject.toml`, `backend/uv.lock`, `frontend/package.json`, `frontend/package-lock.json`, `Dockerfile`
 - CI: `Makefile`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`
 
 ## Release and deploy
@@ -65,6 +65,7 @@ All must pass, with timeout `300s` (GitOps `--wait`):
 
 - Code rollback: revert the Homelab commit that changed the version (the previous version + digest comes back); the GitOps also rolls back by itself when `--wait` fails.
 - Data: shared PostgreSQL, no backup of its own; a migration is restored only from a dump taken before the deploy (`git-policy` §6 #1).
+- Agent state: at start-up `AsyncPostgresSaver.setup()` creates or migrates the `checkpoint_*` tables in the `travel` DB (not Alembic). A rollback to a version with `MemorySaver` leaves them unused.
 - Notification: `homelab-notify travel-agent "<text>"`
 
 ## Exceptions to the skill
