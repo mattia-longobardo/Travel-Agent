@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { DepartureBoard } from "@/components/DepartureBoard";
 import { groupByLocation } from "@/lib/grouping";
 import type { PackageCardData } from "@/lib/types";
@@ -30,4 +30,17 @@ test("opens the first offer and toggles another row", () => {
 test("price field is a fixed-width split-flap with an accessible label", () => {
   renderBoard([offer("a", "Tenerife (TFS)", 742)]);
   expect(screen.getByLabelText("742€")).toBeInTheDocument();
+});
+
+test("destination shows the IATA code with the full name readable", () => {
+  renderBoard([{ ...offer("a", "Palma di Maiorca, Spagna (PMI)", 585), dest_iata: "PMI" }]);
+  expect(screen.getByLabelText("PMI")).toBeInTheDocument();
+  expect(screen.getByText("Palma di Maiorca, Spagna")).toBeInTheDocument();
+  expect(screen.getByTitle("Palma di Maiorca, Spagna")).toBeInTheDocument();
+});
+
+test("without a code the full destination name is shown, not cut", () => {
+  renderBoard([{ ...offer("a", "Santa Maria di Leuca", 400), dest_iata: null }]);
+  const row = screen.getByRole("button", { expanded: true });
+  expect(within(row).getByText("Santa Maria di Leuca")).toBeInTheDocument();
 });

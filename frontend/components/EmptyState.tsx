@@ -79,7 +79,7 @@ export function EmptyState({
 }) {
   const copy = MODE_COPY[mode];
   return (
-    <section className="flex w-full max-w-4xl flex-col gap-7 py-4 md:py-10">
+    <section className="flex w-full flex-col gap-7 py-4 md:py-10">
       <div className="flex flex-col gap-2">
         <h2 className="text-3xl font-bold leading-tight md:text-4xl">{copy.title}</h2>
         <p className="text-base text-muted-foreground md:text-lg">{copy.description}</p>

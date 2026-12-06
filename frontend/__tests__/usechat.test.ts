@@ -178,3 +178,29 @@ test("cancel() posts to /stop and a stopped event ends the turn", async () => {
   expect(result.current.messages.at(-1)?.content).toContain("interrotta");
   vi.unstubAllGlobals();
 });
+
+test("a message the server never took shows an error, drops its bubble and reports false", async () => {
+  vi.spyOn(geo, "getCoords").mockResolvedValue(null);
+  vi.spyOn(sse, "streamChat").mockRejectedValue(new Error("POST /api/chats/1/messages -> 404"));
+  const { result } = renderHook(() => useChat(1));
+  let sent: boolean | undefined;
+  await act(async () => { sent = await result.current.send("Lisbona a marzo"); });
+  expect(sent).toBe(false);
+  expect(result.current.messages).toHaveLength(0);
+  expect(result.current.error).toMatch(/non inviato/);
+  expect(result.current.sending).toBe(false);
+});
+
+test("a stream cut after the first event keeps the bubble and reports true", async () => {
+  vi.spyOn(geo, "getCoords").mockResolvedValue(null);
+  vi.spyOn(sse, "streamChat").mockImplementation(async (_u, _p, onEvent) => {
+    onEvent({ type: "agent_step", agent: "understand", status: "running", label: "x" });
+    throw new Error("network");
+  });
+  const { result } = renderHook(() => useChat(1));
+  let sent: boolean | undefined;
+  await act(async () => { sent = await result.current.send("Lisbona a marzo"); });
+  expect(sent).toBe(true);
+  expect(result.current.messages.at(-1)?.content).toBe("Lisbona a marzo");
+  expect(result.current.error).toMatch(/non inviato/);
+});

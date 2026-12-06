@@ -14,13 +14,26 @@ const STATE: Record<string, { label: string; tone: string }> = {
   upgrade: { label: "Upgrade", tone: "text-board-muted" },
 };
 
-const DEST_CELLS = 12;
 const ALL = "__all";
 
-// "Creta (Heraklion) (HER)" → "CRETA": the board shows the place, the codes go in the flight column.
-function boardName(p: PackageCardData): string {
-  const name = (p.dest_name || p.destination || "").replace(/\s*\([^)]*\)/g, "").trim();
-  return name.slice(0, DEST_CELLS);
+// "Creta (Heraklion) (HER)" → "Creta (Heraklion)": the code goes on its own split-flap field.
+function placeName(p: PackageCardData): string {
+  return (p.dest_name || p.destination || "").replace(/\s*\([A-Z]{3}\)\s*$/, "").trim();
+}
+
+// Board style: the IATA code on the flaps, the full name below it. Without a code, the name
+// wraps instead of being cut to the width of the column.
+function Destination({ p }: { p: PackageCardData }) {
+  const name = placeName(p);
+  if (!p.dest_iata) {
+    return <span className="block break-words font-mono text-sm font-semibold uppercase leading-snug text-flap-text">{name}</span>;
+  }
+  return (
+    <span className="flex min-w-0 flex-col items-start gap-1" title={name}>
+      <SplitFlap text={p.dest_iata} size={16} />
+      <span className="block break-words text-xs text-board-muted">{name}</span>
+    </span>
+  );
 }
 
 function rowState(p: PackageCardData): { label: string; tone: string } | null {
@@ -43,7 +56,7 @@ function BoardRow({ p, open, onToggle }: { p: PackageCardData; open: boolean; on
         onClick={onToggle}
         className="board-row grid w-full items-center gap-x-4 gap-y-2 px-4 py-3 text-left transition-colors hover:bg-board-2 sm:px-6"
       >
-        <span className="[grid-area:dest]"><SplitFlap text={boardName(p)} cells={DEST_CELLS} /></span>
+        <span className="min-w-0 [grid-area:dest]"><Destination p={p} /></span>
         <span className="min-w-0 [grid-area:hotel]">
           <span className="block truncate text-sm font-semibold text-white">{p.hotel_name || (p.kind === "flight_only" ? "Solo volo" : "Alloggio da confermare")}</span>
           {hotelMeta && <span className="block truncate text-xs text-board-muted">{hotelMeta}</span>}
@@ -54,7 +67,7 @@ function BoardRow({ p, open, onToggle }: { p: PackageCardData; open: boolean; on
         </span>
         <span className="flex min-w-0 items-center gap-2 [grid-area:leg] sm:flex-col sm:items-start sm:gap-1">
           {legs ? <SplitFlap text={legs} size={12} /> : null}
-          {p.flight_summary && <span className="truncate text-xs text-board-muted">{p.flight_summary}</span>}
+          {p.flight_summary && <span className="max-w-full truncate text-xs text-board-muted">{p.flight_summary}</span>}
         </span>
         <span className="justify-self-end [grid-area:price]">
           <SplitFlap text={`${Math.round(p.price_per_person)}€`} cells={5} align="end" size={16} tone="sign" />

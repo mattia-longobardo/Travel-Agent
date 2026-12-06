@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Archive, BarChart3, FolderPlus, Menu, MessageSquare, MoreVertical, Plus, Share2, Trash2 } from "lucide-react";
-import { useChat } from "@/lib/useChat";
+import { SEND_ERROR, useChat } from "@/lib/useChat";
 import {
   me, listChats, createChat, getChat, getMessages, patchChat, deleteChat,
   listChatGroups, createChatGroup, renameChatGroup, deleteChatGroup,
@@ -26,6 +26,9 @@ import { Button } from "@/components/ui/button";
 import type { AccommodationType, BriefData, ChatGroup, ChatSummary, ChatTitleEvent, Me, QuestionEvent, ResultBatch, SearchMode, View, ChatActions } from "@/lib/types";
 import { MessageBubble } from "@/components/MessageBubble";
 import { exportMarkdown } from "@/lib/exportMarkdown";
+
+// One centred column: the conversation and the composer share its width at every viewport.
+const COLUMN = "mx-auto w-full max-w-6xl";
 
 function GroupHeader({ group, onRename, onDelete }: {
   group: ChatGroup; onRename: (g: ChatGroup) => void; onDelete: (id: number) => void;
@@ -237,6 +240,7 @@ export default function Page() {
     hydrate,
     reset,
     setSending,
+    setError,
   } =
     useChat(activeChatId ?? 0);
   // Id of a chat we just lazily created on first send: the hydrate effect skips it so the
@@ -353,13 +357,19 @@ export default function Page() {
     text: string,
     answerTo?: string,
     opts?: { generateMore?: boolean; refineText?: string },
-  ) {
+  ): Promise<boolean> {
     // Allow an empty `text` only for the "just propose more options" action.
-    if (!text.trim() && !opts?.generateMore) return;
+    if (!text.trim() && !opts?.generateMore) return false;
     let id = activeChatId;
     if (id == null) {
       // Lazy-create the chat on the first message of a draft "new trip".
-      const c = await createChat();
+      let c: ChatSummary;
+      try {
+        c = await createChat();
+      } catch {
+        setError(SEND_ERROR);
+        return false;
+      }
       pendingNewChatRef.current = c.id;
       setChats((cs) => [c, ...cs]);
       setActiveChatId(c.id);
@@ -371,7 +381,7 @@ export default function Page() {
       accommodationType: brief?.accommodation_type ?? accommodationType,
       onChatTitle: applyChatTitle,
     };
-    await send(text, answerTo, id, streamOpts);
+    return send(text, answerTo, id, streamOpts);
   }
 
   const actions: ChatActions = {
@@ -481,55 +491,57 @@ export default function Page() {
           onArchive={() => activeChatId !== null && actions.onArchive(activeChatId)}
           onTrash={() => activeChatId !== null && actions.onTrash(activeChatId)}
         />
-        <div role="log" aria-label="Conversazione"
-          className="mx-auto flex w-full max-w-[112.5rem] flex-1 flex-col gap-6 px-3 py-5 sm:px-[clamp(1.5rem,3vw,3.5rem)] sm:py-8">
-          {empty && (
-            <EmptyState
-              onPick={setDraft}
-              mode={effectiveSearchMode}
-              accommodationType={effectiveAccommodationType}
-              onModeChange={setSearchMode}
-              onAccommodationTypeChange={setAccommodationType}
-            />
-          )}
-          {messages.map((m, i) => (
-            <MessageBubble key={`${m.role}-${i}`} role={m.role} content={m.content} createdAt={m.created_at} />
-          ))}
-          {sending && <AgentTimeline steps={steps} />}
-          {packages.length > 0 && (
-            <DepartureBoard
-              title={resultTitle}
-              packages={packages}
-              groups={locationGroups}
-              selectedLocation={selectedLocation}
-              onSelectLocation={setSelectedLocation}
-              resultBatches={resultBatches}
-              selectedResultBatchId={selectedResultBatchId}
-              onSelectResultBatch={selectResultBatch}
-              onExport={() => exportPackagesXlsx(activeChat?.title ?? "viaggio", packages)}
-            />
-          )}
-          {question && (
-            <QuestionChips
-              q={question}
-              onAnswer={(v, opts) => handleSend(String(v), question.id, opts)}
-            />
-          )}
-          {error && (
-            <div role="alert" className="rounded-[4px] border border-destructive/40 bg-card px-4 py-3 text-sm text-destructive">
-              {error}
-            </div>
-          )}
+        <div className="flex-1 px-3 py-5 sm:px-[clamp(1.5rem,3vw,3.5rem)] sm:py-8">
+          <div role="log" aria-label="Conversazione" className={`${COLUMN} flex flex-col gap-6`}>
+            {empty && (
+              <EmptyState
+                onPick={setDraft}
+                mode={effectiveSearchMode}
+                accommodationType={effectiveAccommodationType}
+                onModeChange={setSearchMode}
+                onAccommodationTypeChange={setAccommodationType}
+              />
+            )}
+            {messages.map((m, i) => (
+              <MessageBubble key={`${m.role}-${i}`} role={m.role} content={m.content} createdAt={m.created_at} />
+            ))}
+            {sending && <AgentTimeline steps={steps} />}
+            {packages.length > 0 && (
+              <DepartureBoard
+                title={resultTitle}
+                packages={packages}
+                groups={locationGroups}
+                selectedLocation={selectedLocation}
+                onSelectLocation={setSelectedLocation}
+                resultBatches={resultBatches}
+                selectedResultBatchId={selectedResultBatchId}
+                onSelectResultBatch={selectResultBatch}
+                onExport={() => exportPackagesXlsx(activeChat?.title ?? "viaggio", packages)}
+              />
+            )}
+            {question && (
+              <QuestionChips
+                q={question}
+                onAnswer={(v, opts) => handleSend(String(v), question.id, opts)}
+              />
+            )}
+            {error && (
+              <div role="alert" className="rounded-[4px] border border-destructive/40 bg-card px-4 py-3 text-sm text-destructive">
+                {error}
+              </div>
+            )}
+          </div>
         </div>
-        <div className="sticky bottom-0 bg-gradient-to-t from-background from-75% to-background/0 px-2 pb-3 pt-3 sm:px-[clamp(1.5rem,3vw,3.5rem)] sm:pb-5">
-          <div className="mx-auto w-full max-w-[105.5rem]">
+        <div className="sticky bottom-0 bg-gradient-to-t from-background from-75% to-background/0 px-3 pb-3 pt-3 sm:px-[clamp(1.5rem,3vw,3.5rem)] sm:pb-5">
+          <div className={COLUMN}>
             <ChatComposer
               value={draft}
               onChange={setDraft}
-              onSend={() => {
+              onSend={async () => {
                 const t = draft;
                 setDraft("");
-                handleSend(t);
+                // Not sent: give the text back so a retry does not mean typing it again.
+                if (!(await handleSend(t))) setDraft((d) => d || t);
               }}
               disabled={sending}
               sending={sending}

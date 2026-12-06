@@ -15,6 +15,8 @@ import type {
 
 export interface ChatMsg { role: "user" | "assistant"; content: string; created_at?: string; }
 
+export const SEND_ERROR = "Messaggio non inviato: il servizio non risponde. Riprova tra qualche secondo.";
+
 export interface HydrateInput {
   messages: ChatMsg[];
   resultBatches: ResultBatch[];
@@ -82,6 +84,7 @@ export function useChat(chatId: number) {
     let batchPackages: PackageCardData[] = [];
     let batchCompleted = false;
     let batchFailed = false;
+    let received = false;
 
     const discardLiveBatch = () => {
       if (batchPackages.length === 0) return;
@@ -99,6 +102,7 @@ export function useChat(chatId: number) {
         accommodation_type: opts?.accommodationType,
       },
         (ev) => {
+          received = true;
           if (ev.type === "agent_step") setSteps((s) => [...s, ev]);
           else if (ev.type === "package") {
             batchPackages = [...batchPackages, ev.data];
@@ -134,11 +138,18 @@ export function useChat(chatId: number) {
           else if (ev.type === "done") batchCompleted = true;
         },
         controller.signal);
+    } catch {
+      // No event = the server never took the message: drop its bubble so the caller can
+      // put the text back in the composer. A stream cut mid-run keeps the bubble.
+      if (!received) setMessages((m) => m.slice(0, -1));
+      setError(SEND_ERROR);
+      return received;
     } finally {
       if (!batchCompleted || batchFailed) discardLiveBatch();
       abortRef.current = null;
       setSending(false);
     }
+    return true;
   }, [chatId]);
 
   // Stop the in-flight run. The backend cancels the run and emits a `stopped` event
@@ -175,5 +186,6 @@ export function useChat(chatId: number) {
     hydrate,
     reset,
     setSending,
+    setError,
   };
 }

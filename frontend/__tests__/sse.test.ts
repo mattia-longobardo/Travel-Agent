@@ -22,6 +22,7 @@ test("passes the abort signal to fetch and swallows AbortError", async () => {
   const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
     expect(init.signal).toBe(ctrl.signal);
     return {
+      ok: true,
       body: {
         getReader: () => ({
           read: async () => { throw new DOMException("aborted", "AbortError"); },
@@ -34,5 +35,11 @@ test("passes the abort signal to fetch and swallows AbortError", async () => {
     streamChat("/api/chats/1/messages", {}, () => {}, ctrl.signal),
   ).resolves.toBeUndefined();   // AbortError must NOT reject
   expect(fetchMock).toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});
+
+test("rejects a non-2xx response (proxy error page) instead of ending silently", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>404</html>", { status: 404 })));
+  await expect(streamChat("/api/chats/1/messages", {}, () => {})).rejects.toThrow("404");
   vi.unstubAllGlobals();
 });

@@ -35,6 +35,8 @@ export async function streamChat(
     if (e instanceof DOMException && e.name === "AbortError") return;
     throw e;
   }
+  // A proxy error page (e.g. 404/502 while the container restarts) is not a stream.
+  if (!resp.ok) throw new Error(`POST ${url} -> ${resp.status}`);
   if (!resp.body) throw new Error("no stream");
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();
