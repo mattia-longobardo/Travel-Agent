@@ -1,7 +1,7 @@
 FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN npm ci --legacy-peer-deps
+RUN npm ci
 
 FROM node:26-alpine AS build
 WORKDIR /app
