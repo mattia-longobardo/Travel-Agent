@@ -56,7 +56,8 @@ RUN_TIMEOUT_SECS = 600
 async def _title_from_first_message(first_message: str) -> str:
     settings = get_settings()
     client = get_openai() if settings.openai_api_key else None
-    return await generate_chat_title(first_message, client, settings.openai_model)
+    return await generate_chat_title(first_message, client, settings.openai_model_fast,
+                                     settings.openai_reasoning_effort)
 
 class MessageIn(BaseModel):
     content: str
@@ -286,6 +287,9 @@ async def post_message(chat_id: int, body: MessageIn,
                         prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"],
                         total_tokens=usage["total_tokens"], latency_ms=latency_ms,
                         model=model_name, usage_by_model=usage["by_model"],
+                        cached_tokens=usage["cached_tokens"], spans=usage["spans"],
+                        search_cache_hits=usage["search_cache_hits"],
+                        search_cache_misses=usage["search_cache_misses"],
                         cost_usd=run_cost_usd(usage["by_model"]), ok=(err is None), error=err))
                 except Exception:
                     pass

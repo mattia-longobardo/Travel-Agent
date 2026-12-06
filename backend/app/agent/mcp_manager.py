@@ -89,7 +89,7 @@ class McpManager:
         self.servers = servers
         self._factory = session_factory
         self._index: dict[str, tuple[str, str]] = {}  # namespaced -> (server, tool)
-        self._tools_cache: list[dict] | None = None
+        self._tools_cache: list[str] | None = None
         self._tools_at = 0.0
         self._conns: dict[str, _Connection] = {}
         self._lock = asyncio.Lock()
@@ -135,45 +135,38 @@ class McpManager:
             await conn.close()
 
     @staticmethod
-    def _openai_tools(server: str, listed, tools: list, index: dict) -> None:
+    def _index_tools(server: str, listed, names: list, index: dict) -> None:
         for t in listed.tools:
             ns = f"{server}__{t.name}"
             index[ns] = (server, t.name)
-            tools.append({
-                "type": "function",
-                "function": {
-                    "name": ns,
-                    "description": t.description or "",
-                    "parameters": t.input_schema or {"type": "object", "properties": {}},
-                },
-            })
+            names.append(ns)
 
-    async def list_openai_tools(self) -> list[dict]:
-        # Cached for TOOLS_TTL so agent nodes don't re-list on every call. A failed
-        # discovery is not cached.
+    async def list_tools(self) -> list[str]:
+        """Namespaced names ("<server>__<tool>") of the remote tools. Cached for TOOLS_TTL so
+        agent nodes don't re-list on every call. A failed discovery is not cached."""
         if self._tools_cache is not None and time.monotonic() - self._tools_at < TOOLS_TTL:
             return self._tools_cache
-        tools, index = [], {}
+        names, index = [], {}
         for server in self.servers:
             listed = await self._request(server, lambda s: s.list_tools())
-            self._openai_tools(server, listed, tools, index)
-        self._index, self._tools_cache, self._tools_at = index, tools, time.monotonic()
-        return tools
+            self._index_tools(server, listed, names, index)
+        self._index, self._tools_cache, self._tools_at = index, names, time.monotonic()
+        return names
 
     async def health(self) -> list[str]:
         """Live check on a fresh session, bypassing the cache and the shared session.
         Raises on failure."""
-        tools, index = [], {}
+        names, index = [], {}
         for server, spec in self.servers.items():
             async with self._factory(spec) as session:
                 await session.initialize()
-                self._openai_tools(server, await session.list_tools(), tools, index)
-        return [t["function"]["name"] for t in tools]
+                self._index_tools(server, await session.list_tools(), names, index)
+        return names
 
     async def call_tool(self, name: str, arguments: dict) -> str:
         if name not in self._index:
             # discovery may not have run in this process; refresh
-            await self.list_openai_tools()
+            await self.list_tools()
         if name not in self._index:
             return f"[unknown tool: {name}]"
         server, tool = self._index[name]

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
 from app.deps import forget_chats, require_admin, get_session_store
 from app.models import Chat, ChatGroup, ChatShare, Group, Message, RunTelemetry, User, UserSettings
-from app.pricing import MODEL_PRICING, cost_usd
+from app.pricing import MODEL_PRICING, cost_usd, usage_counts
 from app.schemas import BulkResult, BulkUsersIn, GroupIn, UserCreate, UserOut, UsersPage, UserUpdate, UsersStats
 from app.security import hash_password, normalize_email
 from app.sessions import SessionStore
@@ -377,12 +377,12 @@ def _run_cost(run: RunTelemetry) -> float | None:
     return cost_usd(run.model, int(run.prompt_tokens or 0), int(run.completion_tokens or 0))
 
 
-def _usage_split(model, usage_by_model, prompt, completion) -> dict[str | None, tuple[int, int]]:
-    """Tokens of one run per model; older rows count all tokens on the main ``model``."""
+def _usage_split(model, usage_by_model, prompt, completion) -> dict[str | None, tuple]:
+    """(prompt, completion, cached, cache_write) tokens of one run per model; older rows count
+    all tokens on the main ``model``."""
     if usage_by_model is not None:
-        return {m: (int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)))
-                for m, u in usage_by_model.items()}
-    return {model: (int(prompt or 0), int(completion or 0))}
+        return {m: usage_counts(u) for m, u in usage_by_model.items()}
+    return {model: (int(prompt or 0), int(completion or 0), 0, 0)}
 
 
 async def _model_cost_rows(db: AsyncSession, cutoff, user_id: int | None = None) -> list[dict]:
@@ -395,22 +395,25 @@ async def _model_cost_rows(db: AsyncSession, cutoff, user_id: int | None = None)
     agg: dict[str | None, dict] = {}
     for model, usage, p, c, lat, ok, error in (await db.execute(stmt)).all():
         outcome = _run_outcome(bool(ok), error)
-        for m, (mp, mc) in _usage_split(model, usage, p, c).items():
-            a = agg.setdefault(m, {"runs": 0, "p": 0, "c": 0, "lat": 0,
+        for m, (mp, mc, mk, mw) in _usage_split(model, usage, p, c).items():
+            a = agg.setdefault(m, {"runs": 0, "p": 0, "c": 0, "k": 0, "w": 0, "lat": 0,
                                    "success": 0, "error": 0, "cancelled": 0})
             a["runs"] += 1
             a["p"] += mp
             a["c"] += mc
+            a["k"] += mk
+            a["w"] += mw
             a["lat"] += int(lat or 0)
             a[outcome] += 1
     out = []
     for model, a in agg.items():
         runs, successes, errors = a["runs"], a["success"], a["error"]
-        run_cost = cost_usd(model, a["p"], a["c"])
+        run_cost = cost_usd(model, a["p"], a["c"], a["k"], a["w"])
         decided = successes + errors
         out.append({
             "model": model, "runs": runs, "prompt_tokens": a["p"],
             "completion_tokens": a["c"], "total_tokens": a["p"] + a["c"],
+            "cached_tokens": a["k"],
             "avg_latency_ms": round(a["lat"] / runs) if runs else 0, "successes": successes,
             "errors": errors, "cancelled": a["cancelled"],
             "success_rate": round(successes / decided, 4) if decided else 0.0,
@@ -738,6 +741,10 @@ async def analytics_chat_detail(
             "ok": bool(r.ok),
             "error": r.error,
             "outcome": outcomes[i],
+            "cached_tokens": int(r.cached_tokens or 0),
+            "search_cache_hits": int(r.search_cache_hits or 0),
+            "search_cache_misses": int(r.search_cache_misses or 0),
+            "spans": r.spans,
         } for i, r in enumerate(runs)],
         "stats": {
             "message_count": len(msgs),

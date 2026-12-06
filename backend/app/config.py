@@ -16,9 +16,18 @@ class Settings(BaseSettings):
     redis_password: str | None = None
     redis_db: int = 4
     openai_api_key: str = ""
-    openai_model: str = "gpt-4.1"
-    # Short JSON extraction/classification (intake, scout); the presenter keeps openai_model.
-    openai_model_fast: str = "gpt-4.1-mini"
+    # Model per node: the presenter summary uses openai_model; intake, scout and the chat
+    # title use openai_model_fast. Each tier falls back to its *_fallback model when the
+    # primary call fails. README "Models" has the reasons and the prices.
+    openai_model: str = "gpt-6.1-terra"
+    openai_model_fallback: str = "gpt-6-luna"
+    openai_model_fast: str = "gpt-6-luna"
+    openai_model_fast_fallback: str = "gpt-6.1-terra"
+    # Sent as reasoning_effort; empty omits it (models without reasoning, e.g. gpt-4.1).
+    openai_reasoning_effort: str = "none"
+    # MCP search results are cached in this Redis DB for this long (0 disables the cache).
+    search_cache_redis_db: int = 8
+    search_cache_ttl_secs: int = Field(default=900, ge=0)
     lastminute_mcp_url: str = "https://mcp.lastminute.com/mcp"
     admin_username: str = "admin"
     admin_password: str = Field(min_length=12)

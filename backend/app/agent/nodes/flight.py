@@ -61,7 +61,7 @@ def normalize_flights(raw: str, adults: int = 1, departure_iata: str | None = No
     return [f for f in out if f["price_per_person"] is not None]
 
 
-async def flight_node(state, llm=None, mcp=None) -> dict:
+async def flight_node(state, mcp=None) -> dict:
     flights: dict[str, list[dict]] = {}
     if mcp is None:
         return {"flights": flights}

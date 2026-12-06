@@ -85,3 +85,126 @@ def test_openai_client_has_short_timeout_and_retries(monkeypatch):
         assert client.timeout == 60 and client.max_retries == 2
     finally:
         deps.get_settings.cache_clear(); deps.get_openai.cache_clear()
+
+
+class FailingChat:
+    def __init__(self, fail_models, content="ok", usage=None):
+        self.fail_models, self.content, self.usage, self.calls = fail_models, content, usage, []
+
+    async def create(self, **kw):
+        self.calls.append(kw)
+        if kw["model"] in self.fail_models:
+            raise RuntimeError("model unavailable")
+        return await FakeChat(self.content, self.usage).create(**kw)
+
+
+def _client(chat):
+    c = FakeClient("")
+    c.chat.completions = chat
+    return c
+
+
+@pytest.mark.asyncio
+async def test_static_prompt_is_the_cached_prefix_and_effort_is_sent():
+    chat = FailingChat(set())
+    await OpenAILLM(_client(chat), "gpt-6-luna", reasoning_effort="none").complete_text("sys", "u")
+    kw = chat.calls[0]
+    assert kw["prompt_cache_options"] == {"mode": "explicit"}
+    dev, user = kw["messages"]
+    assert dev["role"] == "developer"
+    assert dev["content"] == [{"type": "text", "text": "sys",
+                               "prompt_cache_breakpoint": {"mode": "explicit"}}]
+    assert user == {"role": "user", "content": "u"}  # after the breakpoint: never written
+    assert kw["reasoning_effort"] == "none"
+
+
+@pytest.mark.asyncio
+async def test_empty_effort_is_not_sent():
+    chat = FailingChat(set())
+    await OpenAILLM(_client(chat), "gpt-4.1").complete_text("s", "u")
+    assert "reasoning_effort" not in chat.calls[0]
+
+
+@pytest.mark.asyncio
+async def test_fallback_model_answers_when_primary_fails():
+    usage = type("U", (), {"prompt_tokens": 10, "completion_tokens": 2})()
+    chat = FailingChat({"gpt-6.1-terra"}, content="ciao", usage=usage)
+    llm = OpenAILLM(_client(chat), "gpt-6.1-terra", fallback="gpt-6-luna")
+    tok = telemetry.start_run()
+    assert await llm.complete_text("s", "u") == "ciao"
+    snap = telemetry.snapshot()
+    telemetry.reset(tok)
+    assert [c["model"] for c in chat.calls] == ["gpt-6.1-terra", "gpt-6-luna"]
+    assert list(snap["by_model"]) == ["gpt-6-luna"]  # usage priced on the model that answered
+    assert [(s["name"], s["ok"]) for s in snap["spans"]] == [("gpt-6.1-terra", False),
+                                                            ("gpt-6-luna", True)]
+
+
+@pytest.mark.asyncio
+async def test_error_when_primary_and_fallback_fail():
+    chat = FailingChat({"a", "b"})
+    with pytest.raises(RuntimeError):
+        await OpenAILLM(_client(chat), "a", fallback="b").complete_json("s", "u")
+    assert len(chat.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_records_cached_and_cache_write_tokens():
+    details = type("D", (), {"cached_tokens": 1024, "cache_write_tokens": 0})()
+    usage = type("U", (), {"prompt_tokens": 1500, "completion_tokens": 20,
+                           "prompt_tokens_details": details})()
+    tok = telemetry.start_run()
+    await OpenAILLM(_client(FailingChat(set(), usage=usage)), "gpt-6-luna").complete_text("s", "u")
+    snap = telemetry.snapshot()
+    telemetry.reset(tok)
+    assert snap["cached_tokens"] == 1024
+    assert snap["by_model"]["gpt-6-luna"]["cached_tokens"] == 1024
+
+
+def test_graph_models_come_from_settings(monkeypatch):
+    from app import deps
+    from app.config import get_settings
+    s = get_settings()
+    monkeypatch.setattr(s, "openai_model", "m-main")
+    monkeypatch.setattr(s, "openai_model_fallback", "m-main-fb")
+    monkeypatch.setattr(s, "openai_model_fast", "m-fast")
+    monkeypatch.setattr(s, "openai_model_fast_fallback", "m-fast-fb")
+    monkeypatch.setattr(s, "openai_reasoning_effort", "low")
+    seen = {}
+    monkeypatch.setattr(deps, "get_openai", lambda: object())
+    monkeypatch.setattr(deps, "build_graph",
+                        lambda llm, mcp, checkpointer=None, llm_fast=None:
+                        seen.update(llm=llm, fast=llm_fast))
+    deps.get_graph.cache_clear()
+    try:
+        deps.get_graph()
+    finally:
+        deps.get_graph.cache_clear()
+    assert (seen["llm"].model, seen["llm"].fallback) == ("m-main", "m-main-fb")
+    assert (seen["fast"].model, seen["fast"].fallback) == ("m-fast", "m-fast-fb")
+    assert seen["fast"].reasoning_effort == "low"
+
+
+@pytest.mark.asyncio
+async def test_model_without_cache_options_gets_a_plain_request():
+    from app.agent import llm as llm_mod
+
+    class Rejecting(FailingChat):
+        async def create(self, **kw):
+            self.calls.append(kw)
+            if "prompt_cache_options" in kw:
+                err = RuntimeError("Error code: 400 - prompt_cache_options is not supported")
+                err.status_code = 400
+                raise err
+            return await FakeChat(self.content).create(**kw)
+
+    chat = Rejecting(set(), content="ciao")
+    llm_mod._NO_EXPLICIT_CACHE.discard("old-model")
+    llm = OpenAILLM(_client(chat), "old-model", fallback="other")
+    assert await llm.complete_text("sys", "u") == "ciao"
+    assert await llm.complete_text("sys", "u") == "ciao"
+    # One rejected call, then plain requests on the same model; the fallback is not used.
+    assert [("prompt_cache_options" in c, c["model"]) for c in chat.calls] == [
+        (True, "old-model"), (False, "old-model"), (False, "old-model")]
+    assert chat.calls[1]["messages"][0] == {"role": "developer", "content": "sys"}
+    llm_mod._NO_EXPLICIT_CACHE.discard("old-model")

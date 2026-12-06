@@ -7,21 +7,24 @@ class StubLLM:
     async def complete_json(self, system, user, schema=None): return self.payload
 
 class CapturingLLM:
-    def __init__(self, payload): self.payload = payload; self.system = None
+    def __init__(self, payload): self.payload = payload; self.system = None; self.user = None
     async def complete_json(self, system, user, schema=None):
-        self.system = system; return self.payload
+        self.system, self.user = system, user; return self.payload
 
 
 @pytest.mark.asyncio
 async def test_intake_prompt_gives_today_and_resolves_relative_dates():
-    """The system prompt must include today's date and instruct resolving relative
-    Italian date expressions (e.g. 'ultime 2 settimane di agosto') to absolute dates."""
+    """The user message starts with today's date (the system prompt stays static for the
+    prompt cache) and the prompt instructs resolving relative Italian date expressions
+    (e.g. 'ultime 2 settimane di agosto') to absolute dates."""
     state = {"messages": [{"role": "user", "content": "mare nelle ultime 2 settimane di agosto, 2 persone, 800€"}]}
     llm = CapturingLLM({"date_from": "2026-08-18", "date_to": "2026-08-31", "adults": 2,
                         "nights": 7, "budget_per_person": 800, "min_stars": 4,
                         "destination_hint": "mare"})
     out = await intake_node(state, llm)
-    assert date.today().isoformat() in llm.system, "prompt must include today's date"
+    assert llm.user.startswith(f"Oggi è {date.today().isoformat()}."), "message must give today"
+    from app.agent.nodes.intake import SYSTEM_PROMPT
+    assert llm.system == SYSTEM_PROMPT, "system prompt must be static (prompt cache)"
     assert "assolut" in llm.system.lower(), "prompt must instruct resolving to absolute dates"
     assert out.get("pending_question") is None
     assert out["date_from"] == "2026-08-18"

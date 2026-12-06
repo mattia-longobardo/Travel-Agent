@@ -34,7 +34,7 @@ async def _mcp_readiness() -> None:
     logs an outage early. Never blocks start-up: /api/health must stay up (autoheal)."""
     try:
         async with asyncio.timeout(MCP_STARTUP_TIMEOUT):
-            tools = await get_mcp().list_openai_tools()
+            tools = await get_mcp().list_tools()
         log.info("MCP ready: %d tools", len(tools))
     except Exception as exc:
         log.warning("MCP not ready at start-up: %s", type(exc).__name__)

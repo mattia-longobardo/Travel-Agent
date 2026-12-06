@@ -1,6 +1,9 @@
 """SSE event adapter over the LangGraph stream."""
 
+import time
 from typing import AsyncIterator
+
+from app.agent import telemetry
 
 LABELS = {
     "intake": "Analizzo la tua richiesta",
@@ -18,7 +21,7 @@ async def run_graph_events(graph, state, thread_id) -> AsyncIterator[dict]:
     Async generator that drives a compiled LangGraph and yields SSE contract event dicts.
 
     Events:
-    - agent_step (running+done) per executed node
+    - agent_step running when a node starts, done when it ends (a node span in telemetry)
     - question (if pending_question is present, stops here)
     - package (one per ranked card)
     - message (final message)
@@ -34,12 +37,20 @@ async def run_graph_events(graph, state, thread_id) -> AsyncIterator[dict]:
     """
     config = {"configurable": {"thread_id": thread_id}}
 
-    # Stream updates from the graph.
-    async for update in graph.astream(state, config, stream_mode="updates"):
-        for node, _ in update.items():
-            label = LABELS.get(node, node)
+    # "tasks" emits one event when a node starts and one (with "result") when it ends.
+    started: dict[str, float] = {}
+    async for task in graph.astream(state, config, stream_mode="tasks"):
+        node = task.get("name") or ""
+        if node.startswith("__"):
+            continue
+        label = LABELS.get(node, node)
+        if "result" not in task and "error" not in task:
+            started[task["id"]] = time.monotonic()
             yield {"type": "agent_step", "agent": node, "status": "running", "label": label}
-            yield {"type": "agent_step", "agent": node, "status": "done", "label": label}
+            continue
+        telemetry.span("node", node, started.pop(task["id"], time.monotonic()),
+                       ok=task.get("error") is None)
+        yield {"type": "agent_step", "agent": node, "status": "done", "label": label}
 
     # Get final state.
     snap = await graph.aget_state(config)
