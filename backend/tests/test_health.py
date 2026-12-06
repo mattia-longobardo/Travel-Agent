@@ -34,3 +34,25 @@ async def test_health_mcp(monkeypatch, fail, code, status):
     assert r.status_code == code
     assert r.json()["status"] == status
     assert mcp.calls == 1  # second probe served from the cache
+
+
+class _ListMcp:
+    def __init__(self, fail):
+        self.fail, self.listed = fail, 0
+
+    async def list_openai_tools(self):
+        self.listed += 1
+        if self.fail:
+            raise ConnectionError("403")
+        return [{"function": {"name": "lastminute__search_flights"}}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail", [False, True])
+async def test_mcp_readiness_lists_tools_and_never_blocks_startup(monkeypatch, caplog, fail):
+    from app.main import _mcp_readiness
+    mcp = _ListMcp(fail)
+    monkeypatch.setattr("app.main.get_mcp", lambda: mcp)
+    await _mcp_readiness()  # must not raise even when the MCP is down
+    assert mcp.listed == 1
+    assert ("not ready" in caplog.text) is fail

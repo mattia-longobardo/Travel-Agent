@@ -13,6 +13,7 @@ from app.pricing import refresh_pricing
 
 log = logging.getLogger(__name__)
 MCP_HEALTH_TTL = 30.0  # seconds
+MCP_STARTUP_TIMEOUT = 15.0  # seconds
 
 
 async def _pricing_refresher():
@@ -26,16 +27,29 @@ async def _pricing_refresher():
         await asyncio.sleep(3600)
 
 
+async def _mcp_readiness() -> None:
+    """List the MCP tools once at start-up: warms the shared session and the catalogue and
+    logs an outage early. Never blocks start-up: /api/health must stay up (autoheal)."""
+    try:
+        async with asyncio.timeout(MCP_STARTUP_TIMEOUT):
+            tools = await get_mcp().list_openai_tools()
+        log.info("MCP ready: %d tools", len(tools))
+    except Exception as exc:
+        log.warning("MCP not ready at start-up: %s", type(exc).__name__)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     async with SessionLocal() as db:
         await ensure_admin(db, get_settings())
         await clear_stale_run_flags(db)
+    await _mcp_readiness()
     pricing_task = asyncio.create_task(_pricing_refresher())
     try:
         yield
     finally:
         pricing_task.cancel()
+        await get_mcp().aclose()
 
 
 def create_app() -> FastAPI:
