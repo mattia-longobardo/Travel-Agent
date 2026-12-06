@@ -8,11 +8,13 @@ def json_schema(name: str, properties: dict) -> dict:
                                      "required": list(properties), "additionalProperties": False}}
 
 
-def _record_usage(resp):
+def _record_usage(resp, model: str):
     u = getattr(resp, "usage", None)
     if u is not None:
         from app.agent import telemetry
-        telemetry.add_usage(getattr(u, "prompt_tokens", 0), getattr(u, "completion_tokens", 0))
+        # The configured name, not resp.model: the API returns a dated snapshot id that the
+        # pricing table does not know.
+        telemetry.add_usage(getattr(u, "prompt_tokens", 0), getattr(u, "completion_tokens", 0), model)
 
 
 class OpenAILLM:
@@ -29,7 +31,7 @@ class OpenAILLM:
             model=self.model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             response_format=response_format)
-        _record_usage(resp)
+        _record_usage(resp, self.model)
         try:
             return json.loads(resp.choices[0].message.content or "{}")
         except Exception:
@@ -39,5 +41,5 @@ class OpenAILLM:
         resp = await self.client.chat.completions.create(
             model=self.model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
-        _record_usage(resp)
+        _record_usage(resp, self.model)
         return resp.choices[0].message.content or ""

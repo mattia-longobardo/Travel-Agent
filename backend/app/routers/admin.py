@@ -349,46 +349,73 @@ def _chat_scope_stmt(cutoff, user_id: int | None):
     return stmt
 
 
+def _per_model_row():
+    """Rows written with per-model telemetry carry their own cost (NULL = unpriced)."""
+    return RunTelemetry.usage_by_model.is_not(None)
+
+
 def _run_cost_expr():
+    """Cost of one run: the stored per-model cost, or for older rows all tokens at ``model``."""
     whens = [
         (RunTelemetry.model == model,
          (func.coalesce(RunTelemetry.prompt_tokens, 0) * rates["input"]
           + func.coalesce(RunTelemetry.completion_tokens, 0) * rates["output"]) / 1_000_000)
         for model, rates in MODEL_PRICING.items()
     ]
-    return case(*whens, else_=None)
+    return case((_per_model_row(), RunTelemetry.cost_usd), *whens, else_=None)
 
 
 def _run_unpriced_expr():
     whens = [(RunTelemetry.model == model, 0) for model in MODEL_PRICING]
-    return case(*whens, else_=1)
+    return case((_per_model_row(), case((RunTelemetry.cost_usd.is_(None), 1), else_=0)),
+                *whens, else_=1)
+
+
+def _run_cost(run: RunTelemetry) -> float | None:
+    if run.usage_by_model is not None:
+        return run.cost_usd
+    return cost_usd(run.model, int(run.prompt_tokens or 0), int(run.completion_tokens or 0))
+
+
+def _usage_split(model, usage_by_model, prompt, completion) -> dict[str | None, tuple[int, int]]:
+    """Tokens of one run per model; older rows count all tokens on the main ``model``."""
+    if usage_by_model is not None:
+        return {m: (int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)))
+                for m, u in usage_by_model.items()}
+    return {model: (int(prompt or 0), int(completion or 0))}
 
 
 async def _model_cost_rows(db: AsyncSession, cutoff, user_id: int | None = None) -> list[dict]:
+    """Per-model breakdown: a run counts once for every model it called."""
     stmt = select(
-        RunTelemetry.model,
-        func.count(),
-        func.coalesce(func.sum(RunTelemetry.prompt_tokens), 0),
-        func.coalesce(func.sum(RunTelemetry.completion_tokens), 0),
-        func.coalesce(func.sum(RunTelemetry.total_tokens), 0),
-        func.coalesce(func.avg(RunTelemetry.latency_ms), 0),
-        func.coalesce(func.sum(_success_expr()), 0),
-        func.coalesce(func.sum(_technical_error_expr()), 0),
-        func.coalesce(func.sum(_cancelled_expr()), 0),
-    ).select_from(RunTelemetry).join(Chat, RunTelemetry.chat_id == Chat.id).group_by(RunTelemetry.model)
+        RunTelemetry.model, RunTelemetry.usage_by_model, RunTelemetry.prompt_tokens,
+        RunTelemetry.completion_tokens, RunTelemetry.latency_ms, RunTelemetry.ok, RunTelemetry.error,
+    ).select_from(RunTelemetry).join(Chat, RunTelemetry.chat_id == Chat.id)
     stmt = _filter_run_stmt(stmt, cutoff, user_id)
+    agg: dict[str | None, dict] = {}
+    for model, usage, p, c, lat, ok, error in (await db.execute(stmt)).all():
+        outcome = _run_outcome(bool(ok), error)
+        for m, (mp, mc) in _usage_split(model, usage, p, c).items():
+            a = agg.setdefault(m, {"runs": 0, "p": 0, "c": 0, "lat": 0,
+                                   "success": 0, "error": 0, "cancelled": 0})
+            a["runs"] += 1
+            a["p"] += mp
+            a["c"] += mc
+            a["lat"] += int(lat or 0)
+            a[outcome] += 1
     out = []
-    for model, runs, p, c, t, lat, successes, errors, cancelled in (await db.execute(stmt)).all():
-        run_cost = cost_usd(model, int(p), int(c))
-        decided = int(successes) + int(errors)
+    for model, a in agg.items():
+        runs, successes, errors = a["runs"], a["success"], a["error"]
+        run_cost = cost_usd(model, a["p"], a["c"])
+        decided = successes + errors
         out.append({
-            "model": model, "runs": int(runs), "prompt_tokens": int(p),
-            "completion_tokens": int(c), "total_tokens": int(t),
-            "avg_latency_ms": round(float(lat or 0)), "successes": int(successes),
-            "errors": int(errors), "cancelled": int(cancelled),
-            "success_rate": round(int(successes) / decided, 4) if decided else 0.0,
+            "model": model, "runs": runs, "prompt_tokens": a["p"],
+            "completion_tokens": a["c"], "total_tokens": a["p"] + a["c"],
+            "avg_latency_ms": round(a["lat"] / runs) if runs else 0, "successes": successes,
+            "errors": errors, "cancelled": a["cancelled"],
+            "success_rate": round(successes / decided, 4) if decided else 0.0,
             "cost_usd": run_cost,
-            "cost_per_run_usd": round(run_cost / int(runs), 6) if run_cost is not None and runs else None,
+            "cost_per_run_usd": round(run_cost / runs, 6) if run_cost is not None and runs else None,
         })
     return out
 
@@ -422,18 +449,18 @@ async def analytics_overview(
         func.coalesce(func.sum(_success_expr()), 0),
         func.coalesce(func.sum(_technical_error_expr()), 0),
         func.coalesce(func.sum(_cancelled_expr()), 0),
+        func.coalesce(func.sum(_run_cost_expr()), 0),
+        func.coalesce(func.max(_run_unpriced_expr()), 0),
     ).select_from(RunTelemetry).join(Chat, RunTelemetry.chat_id == Chat.id)
     agg_q = _filter_run_stmt(agg_q, cutoff, user_id)
-    total_runs, p_tok, c_tok, t_tok, avg_lat, successes, errors, cancelled = (
-        await db.execute(agg_q)
-    ).one()
+    (total_runs, p_tok, c_tok, t_tok, avg_lat, successes, errors, cancelled,
+     total_cost, any_unpriced) = (await db.execute(agg_q)).one()
     decided_runs = int(successes) + int(errors)
     success_rate = (int(successes) / decided_runs) if decided_runs else 0.0
     error_rate = (int(errors) / decided_runs) if decided_runs else 0.0
 
-    cost_rows = await _model_cost_rows(db, cutoff, user_id)
-    estimated_cost = round(sum(r["cost_usd"] or 0.0 for r in cost_rows), 6)
-    has_unpriced = any(r["cost_usd"] is None and r["runs"] > 0 for r in cost_rows)
+    estimated_cost = round(float(total_cost or 0), 6)
+    has_unpriced = bool(any_unpriced)
 
     by_day_q = select(
         func.date(RunTelemetry.created_at).label("day"),
@@ -682,7 +709,7 @@ async def analytics_chat_detail(
     prompt_tokens = sum(int(r.prompt_tokens or 0) for r in runs)
     completion_tokens = sum(int(r.completion_tokens or 0) for r in runs)
     avg_latency_ms = round(sum(int(r.latency_ms or 0) for r in runs) / run_count) if run_count else 0
-    run_costs = [cost_usd(r.model, int(r.prompt_tokens or 0), int(r.completion_tokens or 0)) for r in runs]
+    run_costs = [_run_cost(r) for r in runs]
     estimated_cost_usd = round(sum(c or 0.0 for c in run_costs), 6)
     has_unpriced = any(c is None for c in run_costs)
     outcomes = [_run_outcome(bool(r.ok), r.error) for r in runs]

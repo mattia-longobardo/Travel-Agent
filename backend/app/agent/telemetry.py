@@ -7,17 +7,24 @@ def start_run():
     return _acc.set({"prompt_tokens": 0, "completion_tokens": 0})
 
 
-def add_usage(prompt: int, completion: int) -> None:
+def add_usage(prompt: int, completion: int, model: str | None = None) -> None:
     acc = _acc.get()
     if acc is not None:
         acc["prompt_tokens"] += int(prompt or 0)
         acc["completion_tokens"] += int(completion or 0)
+        if model:
+            m = acc.setdefault("by_model", {}).setdefault(
+                model, {"prompt_tokens": 0, "completion_tokens": 0})
+            m["prompt_tokens"] += int(prompt or 0)
+            m["completion_tokens"] += int(completion or 0)
 
 
 def snapshot() -> dict:
     acc = _acc.get() or {"prompt_tokens": 0, "completion_tokens": 0}
+    by_model = {k: dict(v) for k, v in (acc.get("by_model") or {}).items()}
     return {"prompt_tokens": acc["prompt_tokens"], "completion_tokens": acc["completion_tokens"],
-            "total_tokens": acc["prompt_tokens"] + acc["completion_tokens"]}
+            "total_tokens": acc["prompt_tokens"] + acc["completion_tokens"],
+            "by_model": by_model}
 
 
 def reset(token) -> None:
