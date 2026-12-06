@@ -1,24 +1,15 @@
+# Standalone backend image (the production image is the root Dockerfile).
 FROM python:3.12-slim
 WORKDIR /app
 
-# Install curl + ca-certificates for NodeSource, then Node.js 20
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && \
-    curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
-    apt-get install -y --no-install-recommends nodejs && \
+RUN apt-get update && apt-get install -y --no-install-recommends libpq5 && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:0.11.19 /uv /bin/uv
 
-# Pre-install mcp-remote globally so npx doesn't download it at runtime
-RUN npm install -g mcp-remote
-
-# Create a writable home directory for the non-root user (1000:1000)
-RUN mkdir -p /home/app && chown 1000:1000 /home/app
-
-# Point HOME and npm cache to the writable directory
-ENV HOME=/home/app
-ENV NPM_CONFIG_CACHE=/home/app/.npm
-
-COPY pyproject.toml .
-RUN pip install --no-cache-dir -e .
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
+    PATH="/app/.venv/bin:$PATH"
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-cache
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini entrypoint.sh ./

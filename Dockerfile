@@ -11,37 +11,37 @@ COPY frontend/ ./
 RUN npm run build
 
 # ==============================================================================
-# Stage 2: Unified App Runner (Python 3.12 + Node.js 26 runtime)
+# Stage 2: Unified App Runner (Python 3.12 + Node.js 26 runtime for the Next.js server)
 # ==============================================================================
 FROM python:3.12-slim AS runner
 WORKDIR /app
 
-# Install curl + ca-certificates for NodeSource, then Node.js 26
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates bash && \
+# Node.js 26 runs the Next.js standalone server; libpq5 is the native library psycopg
+# (LangGraph Postgres checkpointer) loads at runtime.
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates bash libpq5 && \
     curl -fsSL https://deb.nodesource.com/setup_26.x | bash - && \
     apt-get install -y --no-install-recommends nodejs && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Pre-install mcp-remote globally so npx doesn't download it at runtime
-RUN npm install -g mcp-remote
+COPY --from=ghcr.io/astral-sh/uv:0.11.19 /uv /bin/uv
 
 # Create a writable home directory for the non-root user (1000:1000)
 RUN mkdir -p /home/app && chown -R 1000:1000 /home/app
 
-# Point HOME and npm cache to the writable directory
 ENV HOME=/home/app
-ENV NPM_CONFIG_CACHE=/home/app/.npm
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 ENV BACKEND_URL=http://127.0.0.1:8000
 
-# Install Python backend dependencies and code
-COPY backend/pyproject.toml ./backend/
+# Python backend: exact versions from uv.lock (fails if the lock is out of date)
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
+    PATH="/app/backend/.venv/bin:$PATH"
+COPY backend/pyproject.toml backend/uv.lock ./backend/
+RUN cd backend && uv sync --frozen --no-dev --no-cache
 COPY backend/app ./backend/app
 COPY backend/alembic ./backend/alembic
 COPY backend/alembic.ini ./backend/
-RUN pip install --no-cache-dir -e ./backend
 
 # Copy frontend standalone build
 COPY --from=frontend-builder /app/.next/standalone ./frontend/
