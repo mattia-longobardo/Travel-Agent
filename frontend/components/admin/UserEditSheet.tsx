@@ -4,7 +4,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
-import { adminUpdateUser, adminDeleteUser, type AdminUser } from "@/lib/api";
+import { adminUpdateUser, adminDeleteUser, adminPasswordResetLink, type AdminUser } from "@/lib/api";
 
 type GroupOpt = { id: number; name: string };
 
@@ -20,6 +20,7 @@ function UserEditForm({ user, groups, canDelete, onClose, onSaved }: {
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [resetUrl, setResetUrl] = useState("");
 
   async function save() {
     const body: Record<string, unknown> = {};
@@ -32,6 +33,12 @@ function UserEditForm({ user, groups, canDelete, onClose, onSaved }: {
     setErr("");
     try { await adminUpdateUser(user.id, body); onSaved(); onClose(); }
     catch { setErr("Impossibile salvare (nome/email in uso, o ultimo admin)."); }
+  }
+
+  async function makeResetLink() {
+    setErr("");
+    try { setResetUrl((await adminPasswordResetLink(user.id)).url); }
+    catch { setErr("Impossibile creare il link (utente disattivato?)."); }
   }
 
   async function doDelete() {
@@ -67,6 +74,18 @@ function UserEditForm({ user, groups, canDelete, onClose, onSaved }: {
           <Input type="password" aria-label="Nuova password" placeholder="lascia vuoto per non cambiare"
             value={pw} onChange={(e) => setPw(e.target.value)} />
         </label>
+        <div className="flex flex-col gap-1.5 border-t pt-3 text-sm">
+          <span>Link di reset password</span>
+          {resetUrl ? (
+            <>
+              <Input readOnly aria-label="Link di reset" value={resetUrl} onFocus={(e) => e.currentTarget.select()} />
+              <span className="text-xs text-muted-foreground">Vale un&apos;ora e una sola volta: invialo all&apos;utente su un canale privato.</span>
+              <Button variant="outline" className="w-fit" onClick={() => navigator.clipboard?.writeText(resetUrl)}>Copia link</Button>
+            </>
+          ) : (
+            <Button variant="outline" className="w-fit" onClick={makeResetLink}>Genera link di reset</Button>
+          )}
+        </div>
         {canDelete && (
           <Button variant="destructive" className="mt-2 w-fit" onClick={() => setConfirm(true)}>
             Elimina utente

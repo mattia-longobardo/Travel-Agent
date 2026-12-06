@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     admin_email: str = "admin@example.com"
     # Agent state of a chat untouched for this long is deleted (messages stay). See README.
     checkpoint_retention_days: int = Field(default=90, ge=1)
+    # Password reset e-mail (Stalwart via mail_internal). Empty smtp_host: no e-mail is sent
+    # and the admin creates the reset link from the users page.
+    smtp_host: str = ""
+    smtp_port: int = 465
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
 
     @property
     def checkpoint_conninfo(self) -> str:

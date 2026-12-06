@@ -21,7 +21,7 @@ async def app_client():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     sm = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    redis = fakeredis.aioredis.FakeRedis()
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)  # as app/redis_client.py
     store = SessionStore(redis)
 
     async with sm() as s:

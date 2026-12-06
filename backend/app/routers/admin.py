@@ -6,7 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
+from app.config import get_settings
 from app.deps import forget_chats, require_admin, get_session_store
+from app.password_reset import RESET_TTL, issue_token, reset_url
+from app.redis_client import get_redis
 from app.models import Chat, ChatGroup, ChatShare, Group, Message, RunTelemetry, User, UserSettings
 from app.pricing import MODEL_PRICING, cost_usd, usage_counts
 from app.schemas import BulkResult, BulkUsersIn, GroupIn, UserCreate, UserOut, UsersPage, UserUpdate, UsersStats
@@ -144,6 +147,20 @@ async def update_user(user_id: int, body: UserUpdate,
             await store.delete_user_sessions(u.id)
     await db.commit(); await db.refresh(u)
     return u
+
+
+@router.post("/users/{user_id}/password-reset-link")
+async def password_reset_link(user_id: int, db: AsyncSession = Depends(get_session),
+                              redis=Depends(get_redis)):
+    """Single-use reset link for the admin to pass on (users without a working e-mail, or no
+    SMTP configured). A new link replaces the previous one of the same user."""
+    u = await db.get(User, user_id)
+    if not u:
+        raise HTTPException(404, "Not found")
+    if not u.is_active:
+        raise HTTPException(400, "Utente disattivato")
+    token = await issue_token(redis, u.id)
+    return {"url": reset_url(get_settings(), token), "expires_in": RESET_TTL}
 
 
 async def _purge_user_data(db: AsyncSession, user_ids: list[int]) -> None:
