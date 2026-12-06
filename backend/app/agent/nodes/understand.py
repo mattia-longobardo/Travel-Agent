@@ -175,6 +175,11 @@ _ANSWER_FIELDS = {"trip_nights", "date_from", "budget_per_person", "adults", "mi
 # Accepted range of the numeric answers (budget per person in EUR; 0 stars = any category).
 _ANSWER_LIMITS = {"budget_per_person": (1, 100_000), "trip_nights": (1, 60),
                   "adults": (1, 20), "min_stars": (0, 5)}
+# The same limits apply to the numbers the LLM writes in the BriefDelta (brief key -> field).
+_BRIEF_LIMITED = {"nights": "trip_nights", "adults": "adults",
+                  "budget_per_person": "budget_per_person", "min_stars": "min_stars"}
+CHILD_AGE_MAX = 17
+MAX_CHILDREN = 10
 CHAT_FALLBACK = ("Va bene! Se vuoi posso aggiornare la ricerca (date, budget, destinazioni): "
                  "dimmi pure cosa cambiare.")
 
@@ -271,6 +276,16 @@ def merge_brief(state, brief: dict, prefill: dict) -> dict:
     explicit request data in ``prefill``, plus the next question to ask (or None)."""
     def keep(new, key):
         return new if new is not None else state.get(key)
+
+    # LLM numbers get the limits of the chip answers: out of range = not said.
+    brief = dict(brief)
+    for key, field in _BRIEF_LIMITED.items():
+        if brief.get(key) is not None:
+            brief[key] = _answer_value(field, brief[key])
+    brief["children_ages"] = [
+        a for a in brief.get("children_ages") or []
+        if isinstance(a, int) and not isinstance(a, bool) and 0 <= a <= CHILD_AGE_MAX
+    ][:MAX_CHILDREN]
 
     prior_constraints = state.get("constraints") or {}
     date_from = keep(brief.get("date_from"), "date_from")

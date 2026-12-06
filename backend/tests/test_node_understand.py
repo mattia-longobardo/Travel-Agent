@@ -550,3 +550,27 @@ async def test_an_invalid_prefill_number_is_not_written():
         StubLLM({"date_from": "2026-08-19", "nights": 7}))
     assert out["budget_per_person"] is None and out["adults"] == 1
     assert out["pending_question"]["id"] == "budget_per_person"
+
+
+@pytest.mark.asyncio
+async def test_llm_brief_numbers_get_the_answer_limits():
+    """SEC-07: "siamo 500 persone per 10 milioni di notti" never reaches the providers."""
+    out = await _understand(
+        {"messages": [{"role": "user", "content": "500 persone, 10 milioni di notti"}],
+         "adults": 2, "trip_nights": 5},
+        StubLLM({"date_from": "2026-08-19", "adults": 500, "nights": 10_000_000,
+                 "budget_per_person": 1e12, "min_stars": 9,
+                 "children_ages": [3, -1, 40, True] + [5] * 20}))
+    assert out["adults"] == 2 and out["trip_nights"] == 5  # out of range = not said
+    assert out["budget_per_person"] is None and out["min_stars"] is None
+    assert out["children_ages"] == [3] + [5] * 9
+
+
+@pytest.mark.asyncio
+async def test_llm_brief_numbers_in_range_are_kept():
+    out = await _understand(
+        {"messages": [{"role": "user", "content": "3 adulti, 7 notti, 900 a testa"}]},
+        StubLLM({"date_from": "2026-08-19", "adults": 3, "nights": 7,
+                 "budget_per_person": 900.0, "min_stars": 4, "children_ages": [0, 17]}))
+    assert (out["adults"], out["trip_nights"], out["budget_per_person"], out["min_stars"]) == (3, 7, 900.0, 4)
+    assert out["children_ages"] == [0, 17]
