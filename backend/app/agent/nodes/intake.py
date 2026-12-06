@@ -1,26 +1,13 @@
 import logging
 from datetime import date
 from app.agent.geo import airports_within
-from app.agent.llm import json_schema
+from app.agent.contracts import BriefDelta, strict_schema
 from app.agent.price import parse_price
 
 log = logging.getLogger(__name__)
 
-_STR = {"type": ["string", "null"]}
-_INT = {"type": ["integer", "null"]}
 # Nullable everywhere the prompt allows "not said": a null keeps the value from earlier turns.
-BRIEF_SCHEMA = json_schema("travel_brief", {
-    "date_from": _STR, "date_to": _STR, "dates_flexible": {"type": "boolean"},
-    "window_from": _STR, "window_to": _STR, "nights": _INT, "adults": _INT,
-    "children_ages": {"type": "array", "items": {"type": "integer"}},
-    "budget_per_person": {"type": ["number", "null"]}, "min_stars": _INT,
-    "preferred_hotels": {"type": "array", "items": {"type": "string"}},
-    "no_flight": {"type": "boolean"},
-    "search_mode": {"type": ["string", "null"],
-                    "enum": ["flight_hotel", "hotel_only", "flight_only", None]},
-    "accommodation_type": {"type": ["string", "null"], "enum": ["hotel", "home", "both", None]},
-    "accommodation_area": _STR, "destination_hint": _STR,
-})
+BRIEF_SCHEMA = strict_schema(BriefDelta)
 
 REPHRASE_MESSAGE = ("Non sono riuscito a elaborare la tua richiesta in questo momento. "
                     "Puoi riformularla? Ad esempio: da dove parti, quando, per quante notti "
@@ -157,9 +144,9 @@ async def intake_node(state, llm) -> dict:
     try:
         brief = await llm.complete_json(
             SYSTEM_PROMPT, f"Oggi è {date.today().isoformat()}.\n\n{user_text}",
-            schema=BRIEF_SCHEMA)
+            schema=BriefDelta)
     except Exception:
-        # LLM down, timed out or refused: end the turn asking to rephrase instead of failing
+        # LLM down, timed out, refused or invalid output on both models: end the turn asking to rephrase instead of failing
         # the run. Previous cards are cleared so they are not shown again with this message.
         log.exception("intake LLM call failed")
         return {"intake_failed": True, "pending_question": None,

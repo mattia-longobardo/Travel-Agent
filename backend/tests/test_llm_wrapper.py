@@ -1,4 +1,4 @@
-import json, pytest
+import pytest
 from app.agent.llm import OpenAILLM
 from app.agent import telemetry
 
@@ -208,3 +208,77 @@ async def test_model_without_cache_options_gets_a_plain_request():
         (True, "old-model"), (False, "old-model"), (False, "old-model")]
     assert chat.calls[1]["messages"][0] == {"role": "developer", "content": "sys"}
     llm_mod._NO_EXPLICIT_CACHE.discard("old-model")
+
+
+# --- M2: validated contracts --------------------------------------------------------------------
+
+class SeqChat:
+    """Answers in order; records the model of each request."""
+    def __init__(self, answers): self.answers = list(answers); self.models = []
+    async def create(self, **kw):
+        self.models.append(kw["model"])
+        content = self.answers.pop(0)
+        return type("R", (), {"choices": [type("C", (), {
+            "message": type("M", (), {"content": content})()})()], "usage": None})()
+
+
+def _seq_client(*answers):
+    client = FakeClient("")
+    client.chat.completions = SeqChat(answers)
+    return client
+
+
+@pytest.mark.asyncio
+async def test_off_contract_output_moves_to_the_fallback_model():
+    from app.agent.contracts import FollowupIntent
+    client = _seq_client('{"intent": "maybe"}', '{"intent": "chat"}')
+    tok = telemetry.start_run()
+    try:
+        out = await OpenAILLM(client, "main", "reserve").complete_json("s", "u", schema=FollowupIntent)
+        spans = telemetry.snapshot()["spans"]
+    finally:
+        telemetry.reset(tok)
+    assert out == {"intent": "chat"}
+    assert client.chat.completions.models == ["main", "reserve"]
+    assert [(s["name"], s["ok"]) for s in spans] == [("main", False), ("reserve", True)]
+    assert spans[0]["error"] == "invalid_output"
+
+
+@pytest.mark.asyncio
+async def test_invalid_output_on_every_model_raises_a_typed_error():
+    from app.agent.contracts import BriefDelta
+    from app.agent.llm import LLMOutputError
+    client = _seq_client("not json", '{"adults": 2}')
+    with pytest.raises(LLMOutputError):
+        await OpenAILLM(client, "main", "reserve").complete_json("s", "u", schema=BriefDelta)
+
+
+@pytest.mark.asyncio
+async def test_invalid_json_without_contract_is_an_error_not_an_empty_dict():
+    from app.agent.llm import LLMOutputError
+    with pytest.raises(LLMOutputError):
+        await OpenAILLM(_seq_client("{broken"), "main").complete_json("s", "u")
+
+
+def test_contract_schemas_are_strict():
+    from app.agent.contracts import BriefDelta, ProviderError, SearchPlan, strict_schema
+    for model in (BriefDelta, SearchPlan, ProviderError):
+        schema = strict_schema(model)["schema"]
+        _assert_strict(schema)
+        assert "$defs" not in schema and "$ref" not in str(schema)
+
+
+@pytest.mark.asyncio
+async def test_invalid_llm_output_in_intake_is_a_visible_error_not_a_crash():
+    from app.agent.nodes.intake import REPHRASE_MESSAGE, intake_node
+    llm = OpenAILLM(_seq_client("[]", "{}"), "main", "reserve")
+    out = await intake_node({"messages": [{"role": "user", "content": "Lisbona a maggio"}]}, llm)
+    assert out["intake_failed"] is True and out["final_message"] == REPHRASE_MESSAGE
+
+
+@pytest.mark.asyncio
+async def test_invalid_llm_output_in_scout_falls_back_without_crashing():
+    from app.agent.nodes.scout import scout_node
+    llm = OpenAILLM(_seq_client(*["{}"] * 8), "main")
+    out = await scout_node({"constraints": {"destination_hint": "al mare"}, "origin_iata": ["MXP"]}, llm)
+    assert out["destinations"] == [] and "riformularla" in out["final_message"]

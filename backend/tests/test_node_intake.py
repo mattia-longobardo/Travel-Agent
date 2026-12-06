@@ -478,7 +478,7 @@ async def test_intake_llm_failure_asks_to_rephrase():
 
 @pytest.mark.asyncio
 async def test_intake_passes_the_strict_brief_schema():
-    from app.agent.nodes.intake import BRIEF_SCHEMA
+    from app.agent.contracts import BriefDelta
     seen = {}
 
     class SchemaLLM:
@@ -487,4 +487,4 @@ async def test_intake_passes_the_strict_brief_schema():
             return {}
 
     out = await intake_node({"messages": [{"role": "user", "content": "x"}]}, SchemaLLM())
-    assert seen["schema"] is BRIEF_SCHEMA and out["intake_failed"] is False
+    assert seen["schema"] is BriefDelta and out["intake_failed"] is False

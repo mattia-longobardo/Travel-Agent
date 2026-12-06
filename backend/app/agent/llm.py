@@ -52,6 +52,10 @@ def _cache_options_rejected(exc: Exception, model: str) -> bool:
     return True
 
 
+class LLMOutputError(RuntimeError):
+    """No model returned an answer that matches the requested contract."""
+
+
 class OpenAILLM:
     def __init__(self, client, model, fallback: str | None = None, reasoning_effort: str = ""):
         self.client = client
@@ -59,9 +63,11 @@ class OpenAILLM:
         self.fallback = fallback
         self.reasoning_effort = reasoning_effort
 
-    async def _create(self, system: str, user: str, **kwargs):
+    async def _create(self, system: str, user: str, parse=None, **kwargs):
         """One chat completion on the primary model; on any failure (after the SDK retries)
-        the same request goes to the fallback model."""
+        the same request goes to the fallback model. With ``parse``, an answer it rejects
+        (invalid or off-schema output) also moves to the fallback model, and the result is
+        ``parse(resp)``; when no model gives a valid answer it raises LLMOutputError."""
         if self.reasoning_effort:
             kwargs["reasoning_effort"] = self.reasoning_effort
         from app.agent import telemetry
@@ -84,20 +90,44 @@ class OpenAILLM:
                 log.warning("LLM %s failed (%s), retrying on %s", model, type(exc).__name__,
                             models[i + 1])
                 continue
-            telemetry.span("llm", model, t0)
             _record_usage(resp, model)
-            return resp
+            if parse is None:
+                telemetry.span("llm", model, t0)
+                return resp
+            try:
+                out = parse(resp)
+            except (ValueError, TypeError) as exc:  # pydantic.ValidationError is a ValueError
+                telemetry.span("llm", model, t0, ok=False, error="invalid_output")
+                log.warning("LLM %s returned invalid output (%s)", model, str(exc)[:200])
+                if i == len(models) - 1:
+                    raise LLMOutputError(f"{model}: invalid output") from exc
+                continue
+            telemetry.span("llm", model, t0)
+            return out
 
-    async def complete_json(self, system, user, schema: dict | None = None) -> dict:
-        """JSON answer. With `schema` ({"name", "schema"}) the API enforces it (strict
-        structured output); without it, any JSON object."""
+    async def complete_json(self, system, user, schema=None) -> dict:
+        """JSON object answer. ``schema`` is a contract model (Pydantic class, see
+        app/agent/contracts.py): the API enforces its strict schema and the answer is validated
+        against it; or a raw {"name", "schema"} that only the API enforces; or None for any
+        JSON object. Invalid output from every model raises LLMOutputError, never a silent {}:
+        the caller shows an error or uses its own fallback."""
+        model = schema if isinstance(schema, type) else None
+        if model is not None:
+            from app.agent.contracts import strict_schema
+            schema = strict_schema(model)
         response_format = ({"type": "json_schema", "json_schema": {**schema, "strict": True}}
                            if schema else {"type": "json_object"})
-        resp = await self._create(system, user, response_format=response_format)
-        try:
-            return json.loads(resp.choices[0].message.content or "{}")
-        except Exception:
-            return {}
+
+        def parse(resp):
+            content = resp.choices[0].message.content or ""
+            if model is not None:
+                return model.model_validate_json(content).model_dump()
+            data = json.loads(content)
+            if not isinstance(data, dict):
+                raise ValueError("not a JSON object")
+            return data
+
+        return await self._create(system, user, parse=parse, response_format=response_format)
 
     async def complete_text(self, system, user) -> str:
         resp = await self._create(system, user)
