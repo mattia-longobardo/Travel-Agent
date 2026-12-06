@@ -52,6 +52,26 @@ def _cache_options_rejected(exc: Exception, model: str) -> bool:
     return True
 
 
+# Models that answered 400 to reasoning_effort "none" (e.g. gpt-6.1-sol: low..xhigh only):
+# they get "low", the lowest effort they accept.
+_NO_EFFORT_NONE: set[str] = set()
+
+
+def _effort_none_rejected(exc: Exception, model: str, effort: str) -> bool:
+    if effort != "none" or model in _NO_EFFORT_NONE or getattr(exc, "status_code", None) != 400 \
+            or "reasoning_effort" not in str(exc):
+        return False
+    log.info("LLM %s does not support reasoning_effort none, sending low", model)
+    _NO_EFFORT_NONE.add(model)
+    return True
+
+
+def _effort(model: str, effort: str) -> dict:
+    if not effort:
+        return {}
+    return {"reasoning_effort": "low" if effort == "none" and model in _NO_EFFORT_NONE else effort}
+
+
 class LLMOutputError(RuntimeError):
     """No model returned an answer that matches the requested contract."""
 
@@ -68,21 +88,23 @@ class OpenAILLM:
         the same request goes to the fallback model. With ``parse``, an answer it rejects
         (invalid or off-schema output) also moves to the fallback model, and the result is
         ``parse(resp)``; when no model gives a valid answer it raises LLMOutputError."""
-        if self.reasoning_effort:
-            kwargs["reasoning_effort"] = self.reasoning_effort
         from app.agent import telemetry
         models = [m for m in dict.fromkeys((self.model, self.fallback)) if m]
         for i, model in enumerate(models):
             t0 = time.monotonic()
             try:
-                try:
-                    resp = await self.client.chat.completions.create(
-                        model=model, **_request(model, system, user), **kwargs)
-                except Exception as exc:
-                    if not _cache_options_rejected(exc, model):
-                        raise
-                    resp = await self.client.chat.completions.create(
-                        model=model, **_request(model, system, user), **kwargs)
+                # Each rejected option is remembered and dropped once, so at most two retries.
+                for attempt in range(3):
+                    try:
+                        resp = await self.client.chat.completions.create(
+                            model=model, **_request(model, system, user),
+                            **_effort(model, self.reasoning_effort), **kwargs)
+                        break
+                    except Exception as exc:
+                        if attempt == 2 or not (_cache_options_rejected(exc, model) or
+                                                _effort_none_rejected(exc, model,
+                                                                      self.reasoning_effort)):
+                            raise
             except Exception as exc:
                 telemetry.span("llm", model, t0, ok=False)
                 if i == len(models) - 1:

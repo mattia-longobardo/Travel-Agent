@@ -209,6 +209,31 @@ async def test_model_without_cache_options_gets_a_plain_request():
     llm_mod._NO_EXPLICIT_CACHE.discard("old-model")
 
 
+@pytest.mark.asyncio
+async def test_effort_none_rejected_sends_low_on_the_same_model():
+    from app.agent import llm as llm_mod
+
+    class Rejecting(FailingChat):
+        async def create(self, **kw):
+            self.calls.append(kw)
+            if kw.get("reasoning_effort") == "none":
+                err = RuntimeError("Error code: 400 - Unsupported value: 'reasoning_effort' does "
+                                   "not support 'none' with this model.")
+                err.status_code = 400
+                raise err
+            return await FakeChat(self.content).create(**kw)
+
+    chat = Rejecting(set(), content="ciao")
+    llm_mod._NO_EFFORT_NONE.discard("sol")
+    llm = OpenAILLM(_client(chat), "sol", fallback="luna", reasoning_effort="none")
+    assert await llm.complete_text("sys", "u") == "ciao"
+    assert await llm.complete_text("sys", "u") == "ciao"
+    # One rejected call, then "low" on the same model; the fallback is not used.
+    assert [(c["reasoning_effort"], c["model"]) for c in chat.calls] == [
+        ("none", "sol"), ("low", "sol"), ("low", "sol")]
+    llm_mod._NO_EFFORT_NONE.discard("sol")
+
+
 # --- M2: validated contracts --------------------------------------------------------------------
 
 class SeqChat:
