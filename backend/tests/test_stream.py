@@ -21,7 +21,11 @@ class FakeGraph:
                                 "interrupts": []}
 
     async def aget_state(self, config):
-        return type("S", (), {"values": self._final})()
+        # A pending_question in the final values stands for the interrupt of ask/choose.
+        q = self._final.get("pending_question")
+        interrupt = type("I", (), {"value": q})()
+        tasks = (type("T", (), {"interrupts": (interrupt,)})(),) if q else ()
+        return type("S", (), {"values": self._final, "tasks": tasks})()
 
 
 @pytest.mark.asyncio

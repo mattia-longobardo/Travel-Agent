@@ -11,6 +11,12 @@ from app.sessions import SessionStore
 from app.deps import get_session_store, get_graph
 
 
+class _IdleGraph:
+    """A thread with no question waiting (run_graph_events is patched)."""
+    async def aget_state(self, config):
+        return type("S", (), {"tasks": (), "values": {}})()
+
+
 async def record_events(graph, state, thread_id):
     yield {"type": "agent_step", "agent": "intake", "status": "running", "label": "x"}
     yield {"type": "agent_step", "agent": "intake", "status": "done"}
@@ -38,7 +44,7 @@ async def telemetry_client(monkeypatch):
             yield s
     app.dependency_overrides[get_session] = _get_session
     app.dependency_overrides[get_session_store] = lambda: store
-    app.dependency_overrides[get_graph] = lambda: object()
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
     monkeypatch.setattr("app.routers.agent.run_graph_events", record_events)
     monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: sm())
     transport = httpx.ASGITransport(app=app)

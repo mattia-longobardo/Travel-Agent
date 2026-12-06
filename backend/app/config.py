@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     redis_password: str | None = None
     redis_db: int = 4
     openai_api_key: str = ""
-    # Model per node: the presenter summary uses openai_model; intake, scout and the chat
+    # Model per node: the presenter summary uses openai_model; understand, plan and the chat
     # title use openai_model_fast. Each tier falls back to its *_fallback model when the
     # primary call fails. README "Models" has the reasons and the prices.
     openai_model: str = "gpt-6.1-terra"

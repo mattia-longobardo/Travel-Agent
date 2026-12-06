@@ -6,8 +6,10 @@ from typing import AsyncIterator
 from app.agent import telemetry
 
 LABELS = {
-    "intake": "Analizzo la tua richiesta",
-    "scout": "Cerco le destinazioni migliori",
+    "understand": "Analizzo la tua richiesta",
+    "ask": "Ti faccio una domanda",
+    "plan": "Cerco le destinazioni migliori",
+    "choose": "Ti propongo le destinazioni",
     "flight": "Cerco i voli",
     "hotel": "Cerco gli hotel",
     "package": "Cerco i pacchetti volo+hotel",
@@ -16,13 +18,22 @@ LABELS = {
 }
 
 
+def pending_question(snap) -> dict | None:
+    """The question of the interrupt the thread is waiting on, if any."""
+    for task in getattr(snap, "tasks", None) or ():
+        for intr in getattr(task, "interrupts", None) or ():
+            if isinstance(intr.value, dict) and intr.value.get("type") == "question":
+                return intr.value
+    return None
+
+
 async def run_graph_events(graph, state, thread_id) -> AsyncIterator[dict]:
     """
     Async generator that drives a compiled LangGraph and yields SSE contract event dicts.
 
     Events:
     - agent_step running when a node starts, done when it ends (a node span in telemetry)
-    - question (if pending_question is present, stops here)
+    - question (when ask or choose interrupted the run, stops here)
     - package (one per ranked card, streamed by the presenter before its summary)
     - failures (providers that did not answer, when any)
     - message (final message)
@@ -89,9 +100,9 @@ async def run_graph_events(graph, state, thread_id) -> AsyncIterator[dict]:
         },
     }
 
-    # Check for pending question (stops here if present).
-    if values.get("pending_question"):
-        yield values["pending_question"]
+    # A question (ask or choose interrupted the run) stops here; the next message resumes it.
+    if question := pending_question(snap):
+        yield question
         yield {"type": "done"}
         return
 

@@ -1,4 +1,7 @@
-export type AgentName = "intake" | "scout" | "flight" | "hotel" | "package" | "optimizer" | "presenter";
+// intake and scout: runs saved before understand/ask/plan/choose replaced them.
+export type AgentName =
+  | "understand" | "ask" | "plan" | "choose" | "intake" | "scout"
+  | "flight" | "hotel" | "package" | "optimizer" | "presenter";
 
 export type SearchMode = "hotel_only" | "flight_only" | "flight_hotel";
 export type AccommodationType = "hotel" | "home" | "both";

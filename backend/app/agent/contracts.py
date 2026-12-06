@@ -1,6 +1,6 @@
 """Typed contracts between the LLM, the nodes and the providers.
 
-- LLM outputs (``BriefDelta``, ``SearchPlan`` and the small classifier answers) are Pydantic
+- LLM outputs (``Understanding`` with its ``BriefDelta``, ``SearchPlan``) are Pydantic
   models: ``strict_schema`` turns each one into the OpenAI strict structured-output schema and
   ``OpenAILLM.complete_json(model=...)`` validates the answer against the same model.
 - ``Offer`` is the canonical provider result; the registry drops what does not validate.
@@ -41,6 +41,21 @@ class BriefDelta(_Strict):
     destination_hint: str | None
 
 
+class Understanding(_Strict):
+    """One user message read against the saved brief (understand node).
+
+    intent: new_search = a trip to plan or new destinations; keep = search the same
+    destinations again with the updated brief; chat = no search, ``reply`` answers;
+    confirm / proceed / refine = answer to the destination proposals (pick the places in
+    ``destinations``, accept the proposals as they are, ask for other proposals)."""
+
+    intent: Literal["new_search", "keep", "chat", "confirm", "proceed", "refine"]
+    brief: BriefDelta
+    specific_destination: bool
+    destinations: list[str]
+    reply: str | None
+
+
 class Destination(_Strict):
     name: str
     iata: str
@@ -61,18 +76,6 @@ class HotelDestination(_Strict):
 
 class HotelDestinations(_Strict):
     destinations: list[HotelDestination]
-
-
-class ProposalIntent(_Strict):
-    intent: Literal["confirm", "proceed", "refine"]
-
-
-class FollowupIntent(_Strict):
-    intent: Literal["keep", "change", "chat"]
-
-
-class Specific(_Strict):
-    specific: bool
 
 
 class Offer(BaseModel):

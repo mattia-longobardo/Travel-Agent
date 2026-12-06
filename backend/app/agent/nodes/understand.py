@@ -1,13 +1,24 @@
+"""understand: one LLM call reads the latest message against the saved brief (not the whole
+chat) and returns the intent and a BriefDelta; the merge with the saved brief and the next
+question are deterministic. ask: asks that question with LangGraph ``interrupt()`` and
+applies the answer when the turn resumes.
+
+It replaces the intake node and the scout classifiers (follow-up, proposal intent, "is the
+hint one place").
+"""
+import json
 import logging
 from datetime import date
+
+from langgraph.types import interrupt
+
+from app.agent.contracts import Understanding, strict_schema
 from app.agent.geo import airports_within
-from app.agent.contracts import BriefDelta, strict_schema
 from app.agent.price import parse_price
 
 log = logging.getLogger(__name__)
 
-# Nullable everywhere the prompt allows "not said": a null keeps the value from earlier turns.
-BRIEF_SCHEMA = strict_schema(BriefDelta)
+UNDERSTANDING_SCHEMA = strict_schema(Understanding)
 
 REPHRASE_MESSAGE = ("Non sono riuscito a elaborare la tua richiesta in questo momento. "
                     "Puoi riformularla? Ad esempio: da dove parti, quando, per quante notti "
@@ -17,9 +28,25 @@ REPHRASE_MESSAGE = ("Non sono riuscito a elaborare la tua richiesta in questo mo
 # Static, so the prompt cache can reuse it (with the schema) across turns and users; today's
 # date goes in the user message.
 SYSTEM_PROMPT = (
-    "Sei l'agente di Intake di un assistente di viaggio. La data di oggi è nella prima "
-    "riga del messaggio. "
-    "Estrai dalla richiesta dell'utente un brief JSON con i campi: "
+    "Sei l'agente che capisce i messaggi di un assistente di viaggio. La data di oggi è "
+    "nella prima riga. Ricevi il brief già salvato, le destinazioni dell'ultima ricerca, "
+    "l'eventuale domanda aperta e il NUOVO messaggio dell'utente. Rispondi in JSON con: "
+    "intent: 'new_search' = viaggio da pianificare o destinazioni NUOVE/diverse (nomina un altro "
+    "posto, chiede altre idee); 'keep' = rifare la ricerca sulle STESSE destinazioni dell'ultima "
+    "ricerca (cambia date, budget, notti, persone, categoria hotel, chiede di aggiornare i "
+    "prezzi); 'chat' = commento o domanda che NON richiede una ricerca (grazie, saluti, domande "
+    "sulle proposte già mostrate); con una domanda aperta di scelta delle destinazioni: "
+    "'confirm' = indica una o più destinazioni concrete (anche 'la prima'), 'proceed' = le "
+    "proposte vanno bene così e vuole passare alla ricerca, 'refine' = chiede altre proposte o "
+    "esprime una preferenza vaga o diversa. Nel dubbio: 'keep' se c'è un'ultima ricerca, "
+    "altrimenti 'new_search'. "
+    "destinations: i luoghi che l'utente sceglie o nomina in questo messaggio ([] se nessuno). "
+    "specific_destination: true solo se destination_hint è UNA destinazione concreta e singola "
+    "(es. 'Tenerife', 'Atene'), false se è vaga o multipla ('al mare', 'tipo Grecia'). "
+    "reply: con intent 'chat', 1-3 frasi brevi e cordiali in italiano, senza inventare prezzi o "
+    "disponibilità; altrimenti null. "
+    "brief: SOLO ciò che il nuovo messaggio dice o cambia; null (o [] e false) per tutto ciò che "
+    "non dice, così resta il valore salvato. Campi del brief: "
     "date_from (YYYY-MM-DD), date_to (YYYY-MM-DD), dates_flexible (bool), "
     "window_from (YYYY-MM-DD|null), window_to (YYYY-MM-DD|null), nights (int|null), "
     "adults (int), children_ages (list[int]), budget_per_person (float|null in EUR), "
@@ -69,9 +96,8 @@ SYSTEM_PROMPT = (
     "nights 10, window_from 2027-09-01, window_to 2027-09-30, date_from 2027-09-01, date_to "
     "2027-09-11, dates_flexible=true, adults 2, children_ages [8, 11], min_stars 3, "
     "destination_hint 'Puglia'.\n"
-    "4. Più messaggi: 'montagna a Natale' poi 'meglio solo il volo, l'hotel ce l'ho' → "
-    "search_mode 'flight_only' (vale l'indicazione più recente), window_from 2026-12-20, "
-    "window_to 2027-01-06, nights 7, dates_flexible=true, destination_hint 'montagna'.\n"
+    "4. Brief salvato con destination_hint 'montagna' e nuovo messaggio 'meglio solo il volo, "
+    "l'hotel ce l'ho' → intent 'keep', search_mode 'flight_only', tutti gli altri campi null.\n"
     "5. 'Hotel Danieli a Venezia, 2 notti a San Valentino' → preferred_hotels ['Hotel "
     "Danieli'], destination_hint 'Venezia', date_from 2027-02-13, date_to 2027-02-15, nights 2."
 )
@@ -139,31 +165,103 @@ def _nights(explicit, date_from: str | None, date_to: str | None) -> int:
     except (TypeError, ValueError):
         return 7
 
-async def intake_node(state, llm) -> dict:
-    user_text = " ".join(m["content"] for m in state.get("messages", []) if m["role"] == "user")
-    try:
-        brief = await llm.complete_json(
-            SYSTEM_PROMPT, f"Oggi è {date.today().isoformat()}.\n\n{user_text}",
-            schema=BriefDelta)
-    except Exception:
-        # LLM down, timed out, refused or invalid output on both models: end the turn asking to rephrase instead of failing
-        # the run. Previous cards are cleared so they are not shown again with this message.
-        log.exception("intake LLM call failed")
-        return {"intake_failed": True, "pending_question": None,
-                "final_message": REPHRASE_MESSAGE, "ranked": []}
+_BRIEF_KEYS = ("date_from", "date_to", "window_from", "window_to", "trip_nights",
+               "dates_flexible", "adults", "children_ages", "budget_per_person", "min_stars",
+               "preferred_hotels", "no_flight", "search_mode", "accommodation_type",
+               "accommodation_area")
+# Answers that are applied as they are (question chips, coerced by the router).
+_ANSWER_FIELDS = {"trip_nights", "date_from", "budget_per_person", "adults", "min_stars"}
+CHAT_FALLBACK = ("Va bene! Se vuoi posso aggiornare la ricerca (date, budget, destinazioni): "
+                 "dimmi pure cosa cambiare.")
 
-    # The graph re-enters intake on EVERY turn, and the LLM re-extracts the brief from the
-    # concatenated user text where a precompiled answer (a bare "7") is ambiguous and often
-    # comes back null. A null re-extraction must NOT wipe a slot the user already answered
-    # (it lives in the checkpointed state) — otherwise the question gets asked again. So for
-    # each accumulated slot prefer a fresh non-null value, else fall back to the prior state.
+
+def saved_brief(state) -> dict:
+    brief = {k: state.get(k) for k in _BRIEF_KEYS if state.get(k) not in (None, [], False)}
+    hint = (state.get("constraints") or {}).get("destination_hint")
+    if hint:
+        brief["destination_hint"] = hint
+    return brief
+
+
+async def read_message(llm, state, message: str, question: dict | None = None) -> dict:
+    """The Understanding of ``message`` (a dict). Raises when the LLM gives no valid answer."""
+    last = ", ".join(d.get("name") or d.get("iata") or "" for d in state.get("destinations") or [])
+    parts = [f"Oggi è {date.today().isoformat()}.",
+             "Brief salvato: " + json.dumps(saved_brief(state), ensure_ascii=False),
+             f"Destinazioni dell'ultima ricerca: {last or 'nessuna'}."]
+    if question:
+        options = "; ".join(str(o.get("label")) for o in question.get("options") or [])
+        parts.append(f"Domanda aperta: {question.get('text')} Opzioni: {options}.")
+    parts.append(f"Nuovo messaggio dell'utente: \"{message}\"")
+    return await llm.complete_json(SYSTEM_PROMPT, "\n".join(parts), schema=Understanding)
+
+
+async def understand_node(state, llm) -> dict:
+    """Start of every new turn (a resumed question goes to ``ask`` or ``choose`` instead)."""
+    message = (state.get("last_message") or "").strip()
+    try:
+        u = await read_message(llm, state, message)
+    except Exception:
+        # LLM down, timed out, refused or invalid output on both models: end the turn asking
+        # to rephrase. Previous cards are cleared so they are not shown again with this message.
+        log.exception("understand LLM call failed")
+        return {"intent": "chat", "pending_question": None, "final_message": REPHRASE_MESSAGE,
+                "ranked": [], "failures": None}
+    out = merge_brief(state, u.get("brief") or {}, state.get("prefill") or {})
+    intent = u.get("intent")
+    if intent not in ("keep", "chat") or (intent == "keep" and not state.get("destinations")):
+        intent = "new_search"  # confirm/proceed/refine without an open proposal: a new search
+    out.update({"intent": intent, "specific_destination": bool(u.get("specific_destination")),
+                "final_message": "", "ranked": [], "failures": None})
+    if intent == "new_search":  # a new proposal episode
+        out.update({"destinations": [], "scout_candidates": [], "selected_pool": [],
+                    "scout_rounds": 0, "refine_text": None})
+    if intent == "chat":
+        out["final_message"] = (u.get("reply") or "").strip() or CHAT_FALLBACK
+        out["pending_question"] = None
+        out["preferences_asked"] = bool(state.get("preferences_asked"))
+    return out
+
+
+def _answer_value(field: str, value):
+    """The chip value when it can be applied as it is, else None (free text to read)."""
+    if field == "date_from":
+        try:
+            date.fromisoformat(str(value))
+            return str(value)
+        except ValueError:
+            return None
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+async def ask_node(state, llm) -> dict:
+    """Ask ``pending_question`` and stop the run; the next message resumes here with the
+    answer: {"id", "value", "text", "search_mode", "accommodation_type"}."""
+    question = state.get("pending_question") or {}
+    answer = interrupt(question) or {}
+    field = question.get("id")
+    prefill = {k: answer[k] for k in ("search_mode", "accommodation_type") if answer.get(k)}
+    delta: dict = {}
+    value = _answer_value(field, answer.get("value")) if answer.get("id") == field else None
+    if field in _ANSWER_FIELDS and value is not None:
+        prefill[field] = value
+    elif (text := str(answer.get("text") or "").strip()):
+        try:
+            delta = (await read_message(llm, state, text, question)).get("brief") or {}
+        except Exception:
+            log.warning("could not read the answer to %s", field, exc_info=True)
+    return merge_brief(state, delta, prefill)
+
+
+def merge_brief(state, brief: dict, prefill: dict) -> dict:
+    """The saved brief updated with ``brief`` (a BriefDelta dict: null = not said) and the
+    explicit request data in ``prefill``, plus the next question to ask (or None)."""
     def keep(new, key):
         return new if new is not None else state.get(key)
 
     prior_constraints = state.get("constraints") or {}
     date_from = keep(brief.get("date_from"), "date_from")
     date_to = keep(brief.get("date_to"), "date_to")
-    prefill = state.get("prefill") or {}
 
     # Explicit request prefill wins over LLM extraction; otherwise the latest valid extracted
     # mode wins (the user can change idea mid-chat). Overland trips are hotel-only by definition.
@@ -207,7 +305,7 @@ async def intake_node(state, llm) -> dict:
         "children_ages": brief.get("children_ages") or state.get("children_ages") or [],
         "budget_per_person": parse_price(keep(brief.get("budget_per_person"), "budget_per_person")),
         "currency": "EUR", "min_stars": keep(brief.get("min_stars"), "min_stars"),
-        # A named specific hotel pins WHERE to stay (scout derives the destination); both slots
+        # A named specific hotel pins WHERE to stay (plan derives the destination); both slots
         # are sticky so a later null re-extraction can't wipe them.
         "preferred_hotels": brief.get("preferred_hotels") or state.get("preferred_hotels") or [],
         "no_flight": no_flight,
@@ -218,26 +316,16 @@ async def intake_node(state, llm) -> dict:
         "constraints": {
             "destination_hint": brief.get("destination_hint") or prior_constraints.get("destination_hint"),
         },
-        # Per-turn UI flags: they arrive via prefill only on the turn the user actually used
-        # them, but live in the checkpointed state. Reset them here on EVERY turn (prefill
-        # re-sets them below when present) — otherwise a single "Genera altre opzioni" click
-        # left generate_more=True forever and the scout re-proposed destinations on every
-        # following turn instead of ever proceeding to the search (the reported loop).
-        "generate_more": False,
-        "refine_text": None,
-        "intake_failed": False,
-        "failures": None,  # provider failures belong to one turn
     }
     coords = state.get("origin_coords")
     if coords:
         out["origin_iata"] = [a["iata"] for a in airports_within(coords[0], coords[1], 80.0)]
     for k, v in prefill.items():
-        # These two fields were validated and applied above; do not let answer_to inject an
-        # arbitrary value that bypasses their enums.
-        if v is not None and k not in {"search_mode", "accommodation_type"}:
+        # The two modes were validated and applied above; only answer fields are taken as
+        # they are, so a forged answer_to cannot write any other state key.
+        if v is not None and k in _ANSWER_FIELDS:
             out[k] = v
     missing = [f for f in REQUIRED if not out.get(f)]
-    out["missing"] = missing
     if missing:
         # Required questions always take priority over the optional hotel-category one.
         field = missing[0]
