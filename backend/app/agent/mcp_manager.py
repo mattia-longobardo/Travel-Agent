@@ -41,6 +41,22 @@ def manifest_hash(tools) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+SANDBOX_UID = 1001
+SANDBOX_HOME = "/home/mcp"
+
+
+def stdio_command(spec: dict) -> dict:
+    """command/args of a stdio server; with a sandbox, the server runs as UID/GID 1001 with no
+    supplementary groups (so it cannot run the sandbox again, which only GID 1000 may execute)
+    and no_new_privs: it cannot read /proc/<backend pid>/environ."""
+    if not spec.get("sandbox"):
+        return {"command": spec["command"], "args": list(spec["args"])}
+    uid = str(SANDBOX_UID)
+    return {"command": spec["sandbox"],
+            "args": [f"--reuid={uid}", f"--regid={uid}", "--clear-groups", "--no-new-privs",
+                     "--", spec["command"], *spec["args"]]}
+
+
 @asynccontextmanager
 async def _default_factory(spec: dict):
     from mcp import ClientSession
@@ -54,8 +70,10 @@ async def _default_factory(spec: dict):
             env.update(dict.fromkeys(("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
                                       "ALL_PROXY", "all_proxy"),
                                      await proxy_url(tuple(spec["egress_allow"]))))
-        params = StdioServerParameters(command=spec["command"], args=spec["args"], env=env or None)
+        if spec.get("sandbox"):
+            env["HOME"] = SANDBOX_HOME  # the backend's HOME is not writable by UID 1001
         # The SDK passes only a minimal environment (PATH, HOME, ...) plus `env`: no secrets.
+        params = StdioServerParameters(**stdio_command(spec), env=env or None)
         with open(os.devnull, "w") if spec.get("quiet") else nullcontext(sys.stderr) as errlog:
             async with stdio_client(params, errlog=errlog) as (read, write):
                 async with ClientSession(read, write) as session:

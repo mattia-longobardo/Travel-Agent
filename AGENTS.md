@@ -74,6 +74,7 @@ All must pass, with timeout `300s` (GitOps `--wait`):
 ## Search providers (MCP)
 
 - Versions and conditions come from the Security Gatekeeper verdict: fli commit `f43a92d` (Dockerfile), `open-meteo-mcp-server@2.5.7` (`backend/mcp-servers/open-meteo/package-lock.json`), `tools/list` pins of Kiwi, trivago and OctoTrip (`manifest_sha256` in their adapters). A new version or a new pin needs a new verdict: do not let Dependabot or a manual bump change them.
+- The stdio servers run as UID/GID 1001 (`MCP_STDIO_SANDBOX`, file capabilities on `/usr/local/sbin/mcp-sandbox`): the homelab service must keep the default Docker capabilities and must not set `security_opt: no-new-privileges`, or fli and Open-Meteo fail to start.
 - A provider `disabled` in `/api/health/mcp` means its `tools/list` changed upstream: ask the Security Gatekeeper, then update `manifest_sha256` and `tests/fixtures/mcp/<provider>/tools_list.json`. The manifest is checked again at most once per hour (`TOOLS_TTL`, on the next call) and by `/api/health/mcp`: when it matches the pin again, the provider is enabled without a restart.
 - Switch a provider off without a release: remove it from `MCP_PROVIDERS` in Infisical and recreate the container.
 - The two stdio servers add ~250 MB of RSS (fli ~130 MB, Open-Meteo ~115 MB): the homelab `mem_limit` must be at least `1g`.

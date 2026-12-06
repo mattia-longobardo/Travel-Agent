@@ -1,4 +1,5 @@
-"""Egress allowlist for stdio MCP servers that must reach only some hosts (fli: *.google.com).
+"""Egress allowlist for stdio MCP servers that must reach only some hosts (fli: *.google.com,
+Open-Meteo: *.open-meteo.com).
 
 A small HTTP CONNECT proxy on 127.0.0.1 inside the backend process. The server subprocess gets
 it as HTTPS_PROXY/HTTP_PROXY/ALL_PROXY, and the proxy opens a tunnel only to port 443 of an

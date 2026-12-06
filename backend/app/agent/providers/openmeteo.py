@@ -3,7 +3,7 @@ dates of last year as a climate hint). Self-hosted ``open-meteo-mcp-server@2.5.7
 
 Security Gatekeeper conditions: pinned to 2.5.7 (npm ci from backend/mcp/open-meteo); stdio, so
 no HTTP port, API_KEY or ALLOWED_ORIGINS; no OPEN_METEO_*_API_URL variable is passed (the
-subprocess gets only the SDK's minimal environment). Its log names the searched places, so its
+subprocess gets only the SDK's minimal environment); egress only to *.open-meteo.com. Its log names the searched places, so its
 stderr is discarded.
 """
 import json
@@ -74,7 +74,9 @@ class OpenMeteo(Adapter):
         if not settings.open_meteo_mcp_command:
             return None
         command, *args = settings.open_meteo_mcp_command.split()
-        return {"transport": "stdio", "command": command, "args": args, "quiet": True}
+        # axios (and NODE_USE_ENV_PROXY for the built-in fetch) send HTTPS through the proxy.
+        return {"transport": "stdio", "command": command, "args": args, "quiet": True,
+                "egress_allow": ["open-meteo.com"], "env": {"NODE_USE_ENV_PROXY": "1"}}
 
     async def enrich(self, call, q: SearchQuery, today: date | None = None) -> dict:
         date_from, date_to = q.slots[0]

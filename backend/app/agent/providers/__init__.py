@@ -50,6 +50,8 @@ def server_specs(settings, adapters=ADAPTERS) -> dict[str, dict]:
     specs = {}
     for adapter in adapters:
         if adapter.name in enabled and (spec := adapter.spec(settings)) is not None:
+            if spec.get("transport") == "stdio" and settings.mcp_stdio_sandbox:
+                spec["sandbox"] = settings.mcp_stdio_sandbox
             specs[adapter.name] = spec
     return specs
 

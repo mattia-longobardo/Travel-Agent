@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # Self-hosted stdio servers, installed in the image by the Dockerfile; empty = off.
     fli_mcp_command: str = "/opt/fli/.venv/bin/fli-mcp"
     open_meteo_mcp_command: str = "node /opt/open-meteo-mcp/node_modules/open-meteo-mcp-server/dist/index.js"
+    # setpriv copy that starts the stdio servers as UID/GID 1001, so they cannot read the
+    # backend's /proc/<pid>/environ (secrets). Set by the Dockerfile; empty = same UID (dev).
+    mcp_stdio_sandbox: str = ""
     admin_username: str = "admin"
     admin_password: str = Field(min_length=12)
     admin_email: str = "admin@example.com"

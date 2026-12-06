@@ -16,6 +16,7 @@ from app.agent import search, telemetry
 from app.agent.mcp_manager import McpManager, ProviderDisabled, manifest_hash
 from app.agent.providers import ADAPTERS, ProviderRegistry, ToolNotAllowed, server_specs
 from app.agent.providers.base import SearchQuery
+from app.agent.mcp_manager import stdio_command
 from app.agent.providers.egress import host_allowed, proxy_url
 from app.agent.providers.fli import Fli
 from app.agent.providers.kiwi import Kiwi
@@ -203,6 +204,7 @@ def test_every_production_spec_has_an_allowlist():
         fli_mcp_command = "/opt/fli/.venv/bin/fli-mcp"
         open_meteo_mcp_command = "node /opt/x/index.js"
         mcp_providers = "lastminute,kiwi,fli,trivago,openmeteo,octotrip"
+        mcp_stdio_sandbox = "/usr/local/sbin/mcp-sandbox"
     specs = server_specs(Cfg())
     assert set(specs) == {a.name for a in ADAPTERS}
     for name, spec in specs.items():
@@ -210,6 +212,9 @@ def test_every_production_spec_has_an_allowlist():
         assert spec["allow"] == sorted(adapter.tools)
     assert specs["fli"]["transport"] == "stdio"  # never fli-mcp-http (binds 0.0.0.0)
     assert specs["fli"]["egress_allow"] == ["google.com"]
+    assert specs["openmeteo"]["egress_allow"] == ["open-meteo.com"]
+    # The stdio servers run as another UID; the remote ones have no subprocess to sandbox.
+    assert {n for n, s in specs.items() if s.get("sandbox")} == {"fli", "openmeteo"}
     assert "OPEN_METEO" not in json.dumps(specs["openmeteo"])
     Cfg.mcp_providers = "lastminute"
     assert set(server_specs(Cfg())) == {"lastminute"}
@@ -344,6 +349,15 @@ async def test_a_failing_provider_does_not_block_the_others():
 
 
 # --- egress allowlist (fli) -------------------------------------------------------------------
+
+def test_stdio_command_drops_to_the_sandbox_uid():
+    spec = {"command": "/opt/fli/.venv/bin/fli-mcp", "args": ["-v"]}
+    assert stdio_command(spec) == {"command": "/opt/fli/.venv/bin/fli-mcp", "args": ["-v"]}
+    wrapped = stdio_command({**spec, "sandbox": "/usr/local/sbin/mcp-sandbox"})
+    assert wrapped["command"] == "/usr/local/sbin/mcp-sandbox"
+    assert wrapped["args"] == ["--reuid=1001", "--regid=1001", "--clear-groups", "--no-new-privs",
+                               "--", "/opt/fli/.venv/bin/fli-mcp", "-v"]
+
 
 def test_egress_host_allowlist():
     allow = ("google.com",)

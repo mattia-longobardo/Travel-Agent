@@ -19,7 +19,7 @@ WORKDIR /app
 
 # Node.js 26 runs the Next.js standalone server; libpq5 is the native library psycopg
 # (LangGraph Postgres checkpointer) loads at runtime.
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates bash libpq5 && \
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates bash libpq5 libcap2-bin && \
     curl -fsSL https://deb.nodesource.com/setup_26.x | bash - && \
     apt-get install -y --no-install-recommends nodejs && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
@@ -41,6 +41,15 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
 COPY backend/pyproject.toml backend/uv.lock ./backend/
 RUN cd backend && uv sync --frozen --no-dev --no-cache
 COPY backend/app ./backend/app
+
+# The stdio MCP servers run as UID/GID 1001 so they cannot read the backend's
+# /proc/<pid>/environ (secrets). mcp-sandbox is setpriv with only CAP_SETUID/CAP_SETGID,
+# executable only by GID 1000 (the backend): the sandboxed server cannot run it again.
+# It needs the default Docker capability set and no "no-new-privileges" security option.
+RUN groupadd -g 1001 mcp && useradd -u 1001 -g 1001 -m -d /home/mcp -s /usr/sbin/nologin mcp && \
+    install -o root -g 1000 -m 0750 /usr/bin/setpriv /usr/local/sbin/mcp-sandbox && \
+    setcap cap_setuid,cap_setgid=ep /usr/local/sbin/mcp-sandbox
+ENV MCP_STDIO_SANDBOX=/usr/local/sbin/mcp-sandbox
 
 # Search MCP servers run by the backend as stdio subprocesses (backend/app/agent/providers).
 # fli (Google Flights): the commit approved by the Security Gatekeeper, locked dependencies.
