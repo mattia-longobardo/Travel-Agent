@@ -32,12 +32,12 @@ BADGE_REASON = {
     None: "Valida alternativa entro budget.",
 }
 
-# Minting a real checkout link costs two MCP round-trips (select_hotel_options +
-# generate_booking_link), each spawning mcp-remote. We always TRY to mint a real deeplink for
+# Minting a real checkout link costs up to three MCP round-trips (select_hotel_options,
+# create_cart, create_checkout_link) on the shared MCP session. We always TRY to mint a real deeplink for
 # every card and only fall back (to the flight deeplink / a search URL) when the chain genuinely
 # fails — a missing id, an MCP error, or a mint that exceeds _MINT_TIMEOUT (a slow/hung call is
 # treated as a failure, never a block). Concurrency stays bounded so we don't fan out 100+
-# subprocesses at once.
+# requests at once.
 _CONCURRENCY = 8
 _MINT_TIMEOUT = 12.0  # seconds per card; on timeout the card falls back instead of blocking
 
@@ -81,15 +81,28 @@ async def _resolve_ids(mcp, card) -> tuple[str | None, str | None, str | None]:
     return (str(pid) if pid else None, str(rid) if rid else None, None)
 
 
+def _first_dict(raw: str) -> dict:
+    data = json.loads(raw)
+    if isinstance(data, list) and data:
+        data = data[0]
+    return data if isinstance(data, dict) else {}
+
+
 async def _generate_link(mcp, pricing_id, rate_id) -> str | None:
+    """Checkout URL for a room rate: create_cart, then create_checkout_link (lastminute
+    replaced generate_booking_link with this pair). None on any failure."""
     try:
-        raw = await mcp.call_tool(NS + "generate_booking_link",
-                                  {"pricing_id": pricing_id, "rate_id": rate_id})
-        data = json.loads(raw)
-        if isinstance(data, list) and data:
-            data = data[0]
-        return italian_storefront_url(data.get("booking_url") or data.get("url"))
+        cart = _first_dict(await mcp.call_tool(NS + "create_cart", {
+            "pricing_id": pricing_id, "rate_id": rate_id, "lang": "it"}))
+        if not cart.get("cart_id"):
+            return None
+        link = _first_dict(await mcp.call_tool(NS + "create_checkout_link",
+                                               {"cart_id": str(cart["cart_id"])}))
+        url = link.get("checkout_url")
+        # Only an https link reaches the card's href.
+        return italian_storefront_url(url) if isinstance(url, str) and url.startswith("https://") else None
     except Exception:
+        log.warning("checkout link failed", exc_info=True)
         return None
 
 

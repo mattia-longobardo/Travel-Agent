@@ -43,7 +43,7 @@ def test_normalize_hotels_keeps_only_eur_with_item_overriding_top_level():
 
 
 def test_normalize_hotels_captures_search_id():
-    """search_id is needed to mint a booking link (select_hotel_options -> generate_booking_link)."""
+    """search_id is needed to mint a booking link (select_hotel_options -> create_cart -> create_checkout_link)."""
     raw = json.dumps({"search_id": 616020433, "products_summary": [
         {"internal_id_hotel": 7, "name": "Sea", "stars": 4, "rating": 85, "price_total": 600.0}]})
     res = normalize_hotels(raw, adults=2, min_stars=4)

@@ -143,7 +143,7 @@ def package_flight_summary(item: dict) -> tuple[str, str | None]:
 def _parse(raw: str) -> tuple[object, list[dict]]:
     """Return (top-level object, product items). The top-level ``search_id`` + each item's
     ``internal_id_hotel`` let the presenter mint a real booking link via
-    select_hotel_options -> generate_booking_link."""
+    select_hotel_options -> create_cart -> create_checkout_link."""
     try:
         data = json.loads(raw)
     except Exception:

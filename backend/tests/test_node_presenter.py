@@ -18,16 +18,19 @@ class RecordingLLM:
 
 class ChainMcp:
     """Mimics the real lastminute flow: select_hotel_options mints a pricing_id + room rate,
-    then generate_booking_link returns the checkout URL."""
+    then create_cart + create_checkout_link return the checkout URL."""
     def __init__(self): self.calls = []
     async def call_tool(self, name, args):
         self.calls.append((name, args))
         if name.endswith("select_hotel_options"):
             return json.dumps({"pricing_id": "PID-1", "search_id": args["search_id"],
                                "room_options": [{"rate_id": "RID-9"}]})
-        if name.endswith("generate_booking_link"):
-            assert args == {"pricing_id": "PID-1", "rate_id": "RID-9"}
-            return json.dumps({"success": True, "booking_url": "https://www.lastminute.com/s/tsx/7?vcSearchId=1"})
+        if name.endswith("create_cart"):
+            assert args == {"pricing_id": "PID-1", "rate_id": "RID-9", "lang": "it"}
+            return json.dumps({"success": True, "cart_id": "CART-1"})
+        if name.endswith("create_checkout_link"):
+            assert args == {"cart_id": "CART-1"}
+            return json.dumps({"success": True, "checkout_url": "https://www.lastminute.com/s/tsx/7?vcSearchId=1"})
         return "[]"
 
 
@@ -40,8 +43,10 @@ class ExactPackageMcp:
         self.calls.append((name, args))
         if name.endswith("select_hotel_options"):
             return json.dumps(self.select_payload)
-        if name.endswith("generate_booking_link"):
-            return json.dumps({"booking_url": "https://www.lastminute.com/s/tsx/336937?checkout=1"})
+        if name.endswith("create_cart"):
+            return json.dumps({"cart_id": "CART-2"})
+        if name.endswith("create_checkout_link"):
+            return json.dumps({"checkout_url": "https://www.lastminute.com/s/tsx/336937?checkout=1"})
         raise AssertionError(f"unexpected tool: {name}")
 
 
@@ -148,7 +153,8 @@ async def test_presenter_mints_real_booking_url_via_chain():
     out = await presenter_node(state, StubLLM(), mcp=mcp)
     card = out["ranked"][0]
     assert card["booking_url"] == "https://www.it.lastminute.com/s/tsx/7?vcSearchId=1"
-    assert [c[0].split("__")[-1] for c in mcp.calls] == ["select_hotel_options", "generate_booking_link"]
+    assert [c[0].split("__")[-1] for c in mcp.calls] == ["select_hotel_options", "create_cart",
+                                                         "create_checkout_link"]
     assert "_search_id" not in card and "_flight_deeplink" not in card
 
 
@@ -462,7 +468,7 @@ async def test_presenter_keeps_exact_flight_times_when_link_generation_times_out
                         },
                     },
                 })
-            if name.endswith("generate_booking_link"):
+            if name.endswith("create_cart"):
                 await asyncio.sleep(1)
             return "[]"
 
@@ -512,3 +518,37 @@ async def test_presenter_falls_back_to_deterministic_summary(reply):
     assert "2 proposte" in msg and "Tenerife (TFS) a 350€" in msg
     assert "1 su 2 superano il budget di 500€" in msg
     assert len(out["ranked"]) == 2
+
+
+class _CartMcp:
+    def __init__(self, cart, link):
+        self.cart, self.link, self.calls = cart, link, []
+
+    async def call_tool(self, name, args):
+        self.calls.append(name.split("__")[-1])
+        if name.endswith("create_cart"):
+            if isinstance(self.cart, Exception):
+                raise self.cart
+            return json.dumps(self.cart)
+        return json.dumps(self.link)
+
+
+@pytest.mark.asyncio
+async def test_generate_link_uses_cart_then_checkout():
+    from app.agent.nodes.presenter import _generate_link
+    mcp = _CartMcp({"cart_id": "C"}, {"cart_id": "C2",
+                   "checkout_url": "https://secure.lastminute.com/hdp/checkout/carts/C2"})
+    assert await _generate_link(mcp, "P", "R") == "https://secure.lastminute.com/hdp/checkout/carts/C2"
+    assert mcp.calls == ["create_cart", "create_checkout_link"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cart,link", [
+    (RuntimeError("cart failed"), {}),                       # MCP error
+    ({"success": False}, {}),                                # no cart id: no checkout call
+    ({"cart_id": "C"}, {"checkout_url": "javascript:alert(1)"}),  # never a non-https href
+    ({"cart_id": "C"}, {"success": False}),
+])
+async def test_generate_link_returns_none_for_fallback(cart, link):
+    from app.agent.nodes.presenter import _generate_link
+    assert await _generate_link(_CartMcp(cart, link), "P", "R") is None
