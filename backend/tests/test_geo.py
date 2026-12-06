@@ -44,3 +44,15 @@ def test_airports_within_keeps_radius_when_some_in_range():
     res = airports_within(45.46, 9.18, 80.0)
     assert len(res) >= 2
     assert all(a["km"] <= 80.0 for a in res)
+
+
+def test_airports_west_of_greenwich_have_negative_longitude():
+    # Madrid centre, Lisbon centre and central London resolve to their own airports.
+    assert nearest_airports(40.42, -3.70, k=1)[0]["iata"] == "MAD"
+    assert nearest_airports(38.72, -9.14, k=1)[0]["iata"] == "LIS"
+    assert nearest_airports(51.51, -0.13, k=1)[0]["iata"] in {"LHR", "LGW"}
+    from app.agent.geo import AIRPORTS
+    lon = {i: lo for i, _, _, _, lo in AIRPORTS}
+    west = {"MAD", "AGP", "VLC", "LIS", "OPO", "FNC", "PDL", "TFS", "LPA", "ACE", "FUE", "LHR", "LGW"}
+    assert all(lon[i] < 0 for i in west)
+    assert all(lon[i] > 0 for i in set(lon) - west)

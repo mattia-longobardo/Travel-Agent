@@ -24,7 +24,7 @@ async def test_clear_stale_run_flags():
     """A crash/redeploy mid-run leaves run_active=True with no task behind it; startup must
     clear it (or clients poll a spinner forever), preserving the rest of params_json."""
     from app.bootstrap import clear_stale_run_flags
-    from app.models import Chat, Group
+    from app.models import Chat
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as c:
         await c.run_sync(Base.metadata.create_all)

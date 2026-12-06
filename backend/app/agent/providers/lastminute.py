@@ -382,7 +382,6 @@ def normalize_packages(raw: str, adults: int = 1,
             cents = parse_price(it["total_price_cents"])
             total = cents / 100 if cents is not None else None
         hotel = it.get("hotel") or {}
-        flight = it.get("flight") or {}
         facilities = it.get("facilities")
         if not isinstance(facilities, list):
             facilities = hotel.get("facilities") or hotel.get("amenities") or []
