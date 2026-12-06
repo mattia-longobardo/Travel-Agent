@@ -21,7 +21,7 @@ make lint      # ESLint on the frontend
 make test      # backend tests (SQLite + fakeredis) and frontend tests; the checkpointer tests also need TEST_POSTGRES_CONNINFO (a disposable Postgres, as in CI)
 ```
 
-Release: push a tag `vX.Y.Z` on `main`; `.github/workflows/release.yml` publishes `ghcr.io/mattia-longobardo/travel-agent:vX.Y.Z` (public). The homeserver runs that image from the homelab `travel/` stack (version + digest); `docker-compose.yml` here is for local runs only.
+Release: push a tag `vX.Y.Z` on `main`; `.github/workflows/release.yml` publishes `ghcr.io/mattia-longobardo/travel-agent:vX.Y.Z` and `:latest` (public). The homeserver runs `:latest` from the homelab `travel/` stack and Watchtower updates it; `docker-compose.yml` here is for local runs only.
 
 ## Configure
 

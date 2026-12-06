@@ -47,10 +47,12 @@ A file in this list starts the full suite:
 
 The server has no checkout of this repo: it runs the image from GHCR, and `make deploy` does not exist any more.
 
-1. Release: tag `vX.Y.Z` on `main` (`git-policy` §9) and push it. `.github/workflows/release.yml` builds the `Dockerfile` and publishes `ghcr.io/mattia-longobardo/travel-agent:vX.Y.Z` and `:sha-<full SHA>` (public package, linked to this repo).
-2. Digest: `docker buildx imagetools inspect ghcr.io/mattia-longobardo/travel-agent:vX.Y.Z --format '{{json .Manifest.Digest}}'`.
-3. Deploy: in the Homelab repo, set `image: ghcr.io/mattia-longobardo/travel-agent:vX.Y.Z@sha256:<digest>` in `travel/docker-compose.yml` and push a signed commit to `main`: the Homelab GitOps recreates `travel-agent` (Homelab `AGENTS.md` §12).
-4. Active version: `docker inspect -f '{{.Config.Image}}' travel-agent` = the `image:` of the Homelab compose.
+Production runs `ghcr.io/mattia-longobardo/travel-agent:latest` and Watchtower updates it (Mattia's choice of 2026-12-06, it replaces the version + digest pin). Every image on `:latest` goes to production within the Watchtower poll interval (6 h), without a Homelab commit.
+
+1. Before the tag: set in Infisical (`/travel/travel-agent`) every new or changed variable of the release, then `dock render travel`. A new variable also needs its `environment:` line in Homelab `travel/docker-compose.yml` (signed commit, the GitOps recreates the current version with it); a changed value of an existing variable needs `cd /home/mattia/docker/travel && docker compose up -d --wait travel-agent`. Reason: Watchtower recreates the container with the environment of the running container, it does not read `.env`.
+2. Release: tag `vX.Y.Z` on a commit of `main` (`git-policy`) and push it, only after the security review and Mattia's OK. `.github/workflows/release.yml` runs only on `vX.Y.Z` tags, fails if the tagged commit is not on `main`, and publishes `:vX.Y.Z`, `:sha-<full SHA>` and `:latest`. A push to `main` without a tag never changes `:latest`.
+3. Deploy: Watchtower pulls `:latest` and recreates `travel-agent` (next poll; to deploy now: `cd /home/mattia/docker/travel && docker compose pull travel-agent && docker compose up -d --wait travel-agent`).
+4. Active version: `docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' travel-agent` = `vX.Y.Z`; `docker buildx imagetools inspect ghcr.io/mattia-longobardo/travel-agent:vX.Y.Z --format '{{json .Manifest.Digest}}'` = `docker image inspect -f '{{index .RepoDigests 0}}' "$(docker inspect -f '{{.Image}}' travel-agent)"`.
 
 ## Health check
 
@@ -63,7 +65,7 @@ All must pass, with timeout `300s` (GitOps `--wait`):
 
 ## Rollback and notification
 
-- Code rollback: revert the Homelab commit that changed the version (the previous version + digest comes back); the GitOps also rolls back by itself when `--wait` fails.
+- Code rollback: in Homelab `travel/docker-compose.yml`, temporarily pin `image:` to the previous `:vX.Y.Z@sha256:<digest>` and set the label `com.centurylinklabs.watchtower.enable=false` on `travel-agent`; signed commit and push, the GitOps recreates it. After the fix release, revert that commit (back to `:latest` and Watchtower). Do not move `:latest` back by hand: release a new `vX.Y.Z`.
 - Data: shared PostgreSQL, no backup of its own; a migration is restored only from a dump taken before the deploy (`git-policy` §6 #1).
 - Agent state: at start-up `AsyncPostgresSaver.setup()` creates or migrates the `checkpoint_*` tables in the `travel` DB (not Alembic). A rollback to a version with `MemorySaver` leaves them unused. A daily job deletes orphan and inactive threads (README "Data retention").
 - Notification: `homelab-notify travel-agent "<text>"`
