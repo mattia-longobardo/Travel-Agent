@@ -1,10 +1,12 @@
 from functools import lru_cache
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     travel_host: str = "travel.longobardo.me"
-    session_secret: str = "dev-secret"
+    # Required, no default: a missing variable must stop the start-up, not run with a known value.
+    session_secret: str = Field(min_length=1)
     postgres_user: str = "travel"
     postgres_db: str = "travel"
     db_travel_password: str = "travel"
@@ -19,7 +21,7 @@ class Settings(BaseSettings):
     openai_model_fast: str = "gpt-4.1-mini"
     lastminute_mcp_url: str = "https://mcp.lastminute.com/mcp"
     admin_username: str = "admin"
-    admin_password: str = "admin"
+    admin_password: str = Field(min_length=1)
     admin_email: str = "admin@example.com"
 
     @property

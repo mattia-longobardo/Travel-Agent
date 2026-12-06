@@ -35,6 +35,8 @@ _SUPERSEDED: set[int] = set()
 
 log = logging.getLogger(__name__)
 
+RUN_ERROR_MESSAGE = ("Si è verificato un errore durante la ricerca. "
+                     "Riprova tra qualche minuto.")
 STOPPED_MESSAGE = "🛑 Ricerca interrotta. Scrivimi pure per riprovare o modificare la richiesta."
 
 # SSE keep-alive: the agent pipeline has long silent gaps (slow MCP calls); without a
@@ -226,8 +228,11 @@ async def post_message(chat_id: int, body: MessageIn,
         except asyncio.CancelledError:
             stopped = True                       # POST /stop cancelled the inner task
         except Exception as exc:
-            err = str(exc)
-            await queue.put({"type": "error", "message": str(exc)})
+            # Details (URLs, upstream payloads) stay in the log; client and telemetry get
+            # only a generic message and the exception class.
+            log.exception("run %s failed", chat_id)
+            err = f"internal_error: {type(exc).__name__}"
+            await queue.put({"type": "error", "message": RUN_ERROR_MESSAGE})
         finally:
             # Deregister only our own task: a newer run for this chat may have replaced the
             # entry already, and popping blindly would make it un-stoppable.
