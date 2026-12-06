@@ -15,7 +15,6 @@ which source is missing) and recorded per provider in the run telemetry.
 """
 import asyncio
 import logging
-import re
 import time
 
 import httpx
@@ -23,7 +22,7 @@ from pydantic import ValidationError
 
 from app.agent import telemetry
 from app.agent.contracts import Offer, ProviderError
-from app.agent.mcp_manager import McpToolError, ProviderDisabled
+from app.agent.mcp_manager import ProviderDisabled
 from app.agent.providers.base import Adapter, SearchQuery
 from app.agent.providers.fli import Fli
 from app.agent.providers.kiwi import Kiwi
@@ -62,21 +61,18 @@ BREAKER_THRESHOLD = 5  # consecutive failed calls that open the circuit
 BREAKER_COOLDOWN = 60.0  # seconds the circuit stays open before a trial call
 PROVIDER_DEADLINE = 75.0  # seconds for one provider's search of one query (incl. retries)
 
-_HTTP_5XX = re.compile(r"\b5\d\d\b")
-
 
 class CircuitOpen(RuntimeError):
     """The provider failed too often recently: calls are skipped until the cooldown ends."""
 
 
 def _transient(exc: BaseException) -> bool:
-    """Worth a retry: timeouts, dropped connections and upstream 5xx answers."""
+    """Worth a retry: timeouts, dropped connections and upstream 5xx answers. By exception
+    type and HTTP status only: an McpToolError's text can repeat the client's input."""
     if isinstance(exc, (TimeoutError, ConnectionError, httpx.TransportError)):
         return True
     if isinstance(exc, httpx.HTTPStatusError):
         return exc.response.status_code >= 500
-    if isinstance(exc, McpToolError):
-        return bool(_HTTP_5XX.search(str(exc)))
     return False
 
 

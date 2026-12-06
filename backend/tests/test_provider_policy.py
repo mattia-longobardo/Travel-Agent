@@ -25,7 +25,7 @@ class Flaky(Kiwi):
 class Mcp:
     """kiwi answers from the fixture; slow hangs; flaky fails ``fail`` times then answers."""
 
-    def __init__(self, fail=0, error=McpToolError("flaky__search-flight: HTTP 503")):
+    def __init__(self, fail=0, error=ConnectionError("connection reset")):
         self.fail, self.error, self.calls = fail, error, {}
 
     async def call_tool(self, name, args):
@@ -138,9 +138,10 @@ async def test_the_caller_can_set_a_shorter_deadline_per_provider(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_direct_client_errors_do_not_open_the_shared_circuit():
-    """A user's bad ids (expired or made-up search_id) must not switch lastminute off for all."""
+    """A user's bad ids (expired or made-up search_id) must not switch lastminute off for all,
+    even when the tool error repeats an id that looks like an HTTP 5xx status."""
     class Failing:
-        error: Exception = McpToolError("lastminute__select_hotel: search not found")
+        error: Exception = McpToolError("lastminute__select_hotel: search 503 not found")
 
         async def call_tool(self, name, args):
             raise self.error

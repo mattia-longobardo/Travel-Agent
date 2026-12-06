@@ -355,8 +355,8 @@ def test_stdio_command_drops_to_the_sandbox_uid():
     assert stdio_command(spec) == {"command": "/opt/fli/.venv/bin/fli-mcp", "args": ["-v"]}
     wrapped = stdio_command({**spec, "sandbox": "/usr/local/sbin/mcp-sandbox"})
     assert wrapped["command"] == "/usr/local/sbin/mcp-sandbox"
-    assert wrapped["args"] == ["--reuid=1001", "--regid=1001", "--clear-groups", "--no-new-privs",
-                               "--", "/opt/fli/.venv/bin/fli-mcp", "-v"]
+    # The wrapper's target UID is fixed at build time: no argument may choose it.
+    assert wrapped["args"] == ["/opt/fli/.venv/bin/fli-mcp", "-v"]
 
 
 def test_egress_host_allowlist():

@@ -41,20 +41,17 @@ def manifest_hash(tools) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-SANDBOX_UID = 1001
 SANDBOX_HOME = "/home/mcp"
 
 
 def stdio_command(spec: dict) -> dict:
-    """command/args of a stdio server; with a sandbox, the server runs as UID/GID 1001 with no
-    supplementary groups (so it cannot run the sandbox again, which only GID 1000 may execute)
-    and no_new_privs: it cannot read /proc/<backend pid>/environ."""
+    """command/args of a stdio server; with a sandbox (sandbox/mcp-sandbox.c, fixed target
+    UID/GID 1001), the server runs with no supplementary groups (so it cannot run the sandbox
+    again, which only GID 1000 may execute) and no_new_privs: it cannot read
+    /proc/<backend pid>/environ."""
     if not spec.get("sandbox"):
         return {"command": spec["command"], "args": list(spec["args"])}
-    uid = str(SANDBOX_UID)
-    return {"command": spec["sandbox"],
-            "args": [f"--reuid={uid}", f"--regid={uid}", "--clear-groups", "--no-new-privs",
-                     "--", spec["command"], *spec["args"]]}
+    return {"command": spec["sandbox"], "args": [spec["command"], *spec["args"]]}
 
 
 @asynccontextmanager

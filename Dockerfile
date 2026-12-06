@@ -12,7 +12,16 @@ COPY frontend/ ./
 RUN npm run build
 
 # ==============================================================================
-# Stage 2: Unified App Runner (Python 3.12 + Node.js 26 runtime for the Next.js server)
+# Stage 2: mcp-sandbox, the fixed-UID wrapper for the stdio MCP servers
+# ==============================================================================
+FROM python:3.12-slim AS sandbox-builder
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && \
+    apt-get clean && rm -rf /var/lib/apt/lists/*
+COPY sandbox/mcp-sandbox.c /src/
+RUN gcc -O2 -Wall -Werror -o /src/mcp-sandbox /src/mcp-sandbox.c
+
+# ==============================================================================
+# Stage 3: Unified App Runner (Python 3.12 + Node.js 26 runtime for the Next.js server)
 # ==============================================================================
 FROM python:3.12-slim AS runner
 WORKDIR /app
@@ -43,11 +52,14 @@ RUN cd backend && uv sync --frozen --no-dev --no-cache
 COPY backend/app ./backend/app
 
 # The stdio MCP servers run as UID/GID 1001 so they cannot read the backend's
-# /proc/<pid>/environ (secrets). mcp-sandbox is setpriv with only CAP_SETUID/CAP_SETGID,
-# executable only by GID 1000 (the backend): the sandboxed server cannot run it again.
-# It needs the default Docker capability set and no "no-new-privileges" security option.
+# /proc/<pid>/environ (secrets). mcp-sandbox (sandbox/mcp-sandbox.c) can switch only to the
+# fixed UID/GID 1001, with CAP_SETUID/CAP_SETGID, executable only by GID 1000 (the backend):
+# the sandboxed server cannot run it again. The container needs SETUID/SETGID in its
+# capability set and no "no-new-privileges" security option.
+COPY --from=sandbox-builder /src/mcp-sandbox /tmp/mcp-sandbox
 RUN groupadd -g 1001 mcp && useradd -u 1001 -g 1001 -m -d /home/mcp -s /usr/sbin/nologin mcp && \
-    install -o root -g 1000 -m 0750 /usr/bin/setpriv /usr/local/sbin/mcp-sandbox && \
+    install -o root -g 1000 -m 0750 /tmp/mcp-sandbox /usr/local/sbin/mcp-sandbox && \
+    rm /tmp/mcp-sandbox && \
     setcap cap_setuid,cap_setgid=ep /usr/local/sbin/mcp-sandbox
 ENV MCP_STDIO_SANDBOX=/usr/local/sbin/mcp-sandbox
 
