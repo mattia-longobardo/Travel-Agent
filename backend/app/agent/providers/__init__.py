@@ -184,7 +184,9 @@ class ProviderRegistry:
     def direct(self, name: str):
         """Uncached calls to one provider's allowlisted tools, for actions on a single offer
         (details, checkout): same concurrency limit and breaker as the searches, no retry
-        (create_cart is not idempotent). Errors raise. None when the provider is off."""
+        (create_cart is not idempotent). Errors raise. None when the provider is off.
+        Only transient errors count in the breaker: a bad id from a client (an expired or
+        made-up search_id) must not switch the provider off for every user."""
         adapter = next((a for a in self.adapters if a.name == name), None)
         if adapter is None:
             return None
@@ -198,8 +200,9 @@ class ProviderRegistry:
             try:
                 async with self._sem(adapter):
                     raw = await self.mcp.call_tool(f"{name}__{tool}", args)
-            except Exception:
-                breaker.record(False)
+            except Exception as exc:
+                if _transient(exc):
+                    breaker.record(False)
                 raise
             breaker.record(True)
             return raw

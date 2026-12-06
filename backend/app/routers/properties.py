@@ -18,9 +18,13 @@ from app.agent.providers.lastminute import NAME as LASTMINUTE, SELECT_HOTEL
 from app.deps import get_current_user, get_providers
 from app.models import User
 from app.property_urls import resolve_public_property_url
-from app.redis_client import get_redis
+from app.redis_client import check_rate, get_redis
 
 router = APIRouter(prefix="/api/properties", tags=["properties"])
+# Each call reaches lastminute (direct, uncached): a cap per user keeps one account from
+# loading the shared provider.
+DETAILS_LIMIT = 30  # detail pages per user per window
+DETAILS_WINDOW = 60  # seconds
 
 _MARKDOWN_LINK = re.compile(r"\[[^]]*]\((https?://[^)]+)\)")
 _NOMINATIM_URL = os.getenv("TRAVEL_NOMINATIM_URL", "https://nominatim.openstreetmap.org/search")
@@ -393,8 +397,9 @@ async def property_details(
     destination: str = "",
     user: User = Depends(get_current_user),
     providers=Depends(get_providers),
+    redis=Depends(get_redis),
 ):
-    del user  # Access control is the only use of the injected user.
+    await check_rate(redis, f"travel:properties:{user.id}", DETAILS_LIMIT, DETAILS_WINDOW)
     # Resolve the public presentation URL independently from the short-lived provider search
     # session. Even when room selection has expired, the client can still render its cached card
     # data and offer the verified original property page.

@@ -1,11 +1,15 @@
 import json
 
+import fakeredis.aioredis
+from fastapi import HTTPException
 import pytest
 
 from app.agent.providers import ProviderRegistry
 
 from app.routers import properties
 from app.routers.properties import property_details
+
+USER = type("U", (), {"id": 1})()
 
 
 @pytest.fixture(autouse=True)
@@ -47,7 +51,7 @@ async def test_property_details_exposes_characteristics_without_checkout_ids():
     })
     out = await property_details(
         hotel_id=77, search_id=123, date_from="2026-09-01", date_to="2026-09-05",
-        user=object(), providers=ProviderRegistry(mcp, only=("lastminute",)),
+        user=USER, redis=fakeredis.aioredis.FakeRedis(), providers=ProviderRegistry(mcp, only=("lastminute",)),
     )
     assert out["name"] == "Casa Navona"
     assert out["original_url"] == (
@@ -80,7 +84,7 @@ async def test_property_details_returns_partial_payload_when_provider_fails():
         search_id=123,
         date_from="2026-09-09",
         date_to="2026-09-15",
-        user=object(),
+        user=USER, redis=fakeredis.aioredis.FakeRedis(),
         providers=ProviderRegistry(FailingMcp(), only=("lastminute",)),
     )
 
@@ -117,7 +121,7 @@ async def test_property_details_returns_partial_payload_for_expired_search_sessi
         search_id=999,
         date_from="2026-09-01",
         date_to="2026-09-05",
-        user=object(),
+        user=USER, redis=fakeredis.aioredis.FakeRedis(),
         providers=ProviderRegistry(mcp, only=("lastminute",)),
     )
 
@@ -143,7 +147,7 @@ async def test_partial_payload_survives_original_url_resolver_failure(monkeypatc
         search_id=999,
         date_from="2026-09-01",
         date_to="2026-09-05",
-        user=object(),
+        user=USER, redis=fakeredis.aioredis.FakeRedis(),
         providers=ProviderRegistry(mcp, only=("lastminute",)),
     )
 
@@ -183,7 +187,7 @@ async def test_property_details_exposes_all_public_features_and_provider_coordin
     })
     out = await property_details(
         hotel_id=88, search_id=999, date_from="2026-09-01", date_to="2026-09-05",
-        destination="Milano", user=object(), providers=ProviderRegistry(mcp, only=("lastminute",)),
+        destination="Milano", user=USER, redis=fakeredis.aioredis.FakeRedis(), providers=ProviderRegistry(mcp, only=("lastminute",)),
     )
     assert out["facilities"] == ["Piscina", "Wi-Fi"]
     assert out["policies"] == {
@@ -361,3 +365,18 @@ def test_geocoder_validates_civic_number_after_comma_without_broad_destination_m
         "Funchal",
         require_destination=False,
     )
+
+
+@pytest.mark.asyncio
+async def test_property_details_rate_limited_per_user():
+    mcp = FakeMcp({"success": False})
+    redis = fakeredis.aioredis.FakeRedis()
+    args = dict(hotel_id=77, search_id=1, date_from="2026-09-01", date_to="2026-09-05",
+                providers=ProviderRegistry(mcp, only=("lastminute",)), redis=redis)
+    for _ in range(properties.DETAILS_LIMIT):
+        await property_details(user=USER, **args)
+    with pytest.raises(HTTPException) as exc:
+        await property_details(user=USER, **args)
+    assert exc.value.status_code == 429
+    assert len(mcp.calls) == properties.DETAILS_LIMIT  # the refused call never reaches lastminute
+    await property_details(user=type("U", (), {"id": 2})(), **args)  # the limit is per user

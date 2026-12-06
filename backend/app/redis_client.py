@@ -1,4 +1,5 @@
 import redis.asyncio as redis
+from fastapi import HTTPException
 from app.config import get_settings
 
 _settings = get_settings()
@@ -26,3 +27,12 @@ def get_cache_redis() -> redis.Redis:
             password=_settings.redis_password or None, db=_settings.search_cache_redis_db,
             decode_responses=True)
     return redis.Redis(connection_pool=_cache_pool)
+
+
+async def check_rate(client: redis.Redis, key: str, limit: int, window: int) -> None:
+    """Fixed window per key: the call after ``limit`` calls in ``window`` seconds gets a 429."""
+    count = await client.incr(key)
+    if count == 1:
+        await client.expire(key, window)
+    if count > limit:
+        raise HTTPException(429, "Too many requests, retry in a minute")

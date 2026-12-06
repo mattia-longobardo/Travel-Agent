@@ -134,3 +134,27 @@ async def test_the_caller_can_set_a_shorter_deadline_per_provider(monkeypatch):
         reg.search("search_flights", [QUERY], deadline=0.2), 2)
     assert slow == [] and len(kiwi) == 5
     assert [f["kind"] for f in failures] == ["timeout"]
+
+
+@pytest.mark.asyncio
+async def test_direct_client_errors_do_not_open_the_shared_circuit():
+    """A user's bad ids (expired or made-up search_id) must not switch lastminute off for all."""
+    class Failing:
+        error: Exception = McpToolError("lastminute__select_hotel: search not found")
+
+        async def call_tool(self, name, args):
+            raise self.error
+
+    mcp = Failing()
+    reg = ProviderRegistry(mcp, only=("lastminute",))
+    call = reg.direct("lastminute")
+    for _ in range(registry_mod.BREAKER_THRESHOLD * 2):
+        with pytest.raises(McpToolError):
+            await call("select_hotel_options", {})
+    assert reg.breaker("lastminute").allow()
+    mcp.error = TimeoutError()  # an upstream failure still counts
+    for _ in range(registry_mod.BREAKER_THRESHOLD):
+        with pytest.raises(TimeoutError):
+            await call("select_hotel_options", {})
+    with pytest.raises(registry_mod.CircuitOpen):
+        await call("select_hotel_options", {})

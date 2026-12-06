@@ -7,7 +7,7 @@ from app.agent.links import HOTEL_FALLBACK_URL
 from app.deps import get_current_user, get_providers
 from app.models import User
 from app.property_urls import safe_public_property_url
-from app.redis_client import get_redis
+from app.redis_client import check_rate, get_redis
 
 router = APIRouter(prefix="/api/go", tags=["go"])
 
@@ -28,15 +28,6 @@ async def go_hotel(property_url: str = Query("")):
     return RedirectResponse(_safe_property_url(property_url) or _DEFAULT, status_code=302)
 
 
-async def _check_checkout_rate(redis, user_id: int) -> None:
-    key = f"travel:go_checkout:{user_id}"
-    count = await redis.incr(key)
-    if count == 1:
-        await redis.expire(key, CHECKOUT_WINDOW)
-    if count > CHECKOUT_LIMIT:
-        raise HTTPException(429, "Too many checkout links, retry in a minute")
-
-
 @router.get("/checkout")
 async def go_checkout(
     request: Request,
@@ -52,7 +43,7 @@ async def go_checkout(
     # A GET with side effects: refuse top-level navigations started by another site (CSRF).
     if request.headers.get("sec-fetch-site") == "cross-site":
         raise HTTPException(403, "Cross-site request refused")
-    await _check_checkout_rate(redis, user.id)
+    await check_rate(redis, f"travel:go_checkout:{user.id}", CHECKOUT_LIMIT, CHECKOUT_WINDOW)
     ids = {"_pricing_id": pricing_id, "_rate_id": rate_id, "date_from": date_from,
            "date_to": date_to, "_search_id": search_id if search_id.isdigit() else None,
            "_hotel_internal_id": hotel_id if hotel_id.isdigit() else None}
