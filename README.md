@@ -14,7 +14,7 @@ Self-hosted AI travel planning assistant on `travel.longobardo.me`. A LangGraph 
   |---|---|---|---|---|
   | lastminute | flights, stays, packages, checkout | remote HTTP | 7 search/checkout tools | — |
   | Kiwi.com | flights | remote HTTP | `search-flight` | `tools/list` sha256 |
-  | fli (Google Flights) | flights | stdio, `/opt/fli` (commit `f43a92d`, v0.11.1) | `search_flights` | build commit |
+  | fli (Google Flights) | flights | stdio, `/opt/fli` (commit `f43a92d`, v0.11.1) | `search_flights` | build commit + our lock `backend/mcp-servers/fli/uv.lock` |
   | trivago | stays (not with a requested area) | remote HTTP | 3 `trivago-*` | `tools/list` sha256 |
   | Open-Meteo | enrich: weather | stdio, `/opt/open-meteo-mcp` (`open-meteo-mcp-server@2.5.7`) | `geocoding`, `weather_forecast`, `weather_archive` | lockfile |
   | OctoTrip | enrich: car rental (affiliate links) | remote HTTP | `search` | `tools/list` sha256 |

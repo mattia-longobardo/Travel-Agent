@@ -52,8 +52,11 @@ RUN groupadd -g 1001 mcp && useradd -u 1001 -g 1001 -m -d /home/mcp -s /usr/sbin
 ENV MCP_STDIO_SANDBOX=/usr/local/sbin/mcp-sandbox
 
 # Search MCP servers run by the backend as stdio subprocesses (backend/app/agent/providers).
-# fli (Google Flights): the commit approved by the Security Gatekeeper, locked dependencies.
+# fli (Google Flights): the commit approved by the Security Gatekeeper, with our own lock
+# (backend/mcp-servers/fli/uv.lock, `uv lock --upgrade` of that commit) instead of upstream's,
+# whose pins had known advisories (pip-audit).
 ADD --keep-git-dir=false https://github.com/punitarani/fli.git#f43a92d85fcab34d80ea822c6cb0870aaeb33d90 /opt/fli
+COPY backend/mcp-servers/fli/uv.lock /opt/fli/uv.lock
 RUN cd /opt/fli && uv sync --frozen --no-dev --extra mcp --no-cache
 # Open-Meteo: open-meteo-mcp-server 2.5.7 from the lockfile, without install scripts.
 COPY backend/mcp-servers/open-meteo/package.json backend/mcp-servers/open-meteo/package-lock.json /opt/open-meteo-mcp/
