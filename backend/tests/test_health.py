@@ -9,3 +9,28 @@ async def test_health_ok():
         r = await c.get("/api/health")
     assert r.status_code == 200
     assert r.json() == {"status": "ok"}
+
+
+class _Mcp:
+    def __init__(self, fail=False):
+        self.fail, self.calls = fail, 0
+
+    async def health(self):
+        self.calls += 1
+        if self.fail:
+            raise ConnectionError("403")
+        return ["lastminute__search_flights"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail,code,status", [(False, 200, "ok"), (True, 503, "unavailable")])
+async def test_health_mcp(monkeypatch, fail, code, status):
+    mcp = _Mcp(fail)
+    monkeypatch.setattr("app.main.get_mcp", lambda: mcp)
+    transport = httpx.ASGITransport(app=create_app())
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+        r = await c.get("/api/health/mcp")
+        await c.get("/api/health/mcp")
+    assert r.status_code == code
+    assert r.json()["status"] == status
+    assert mcp.calls == 1  # second probe served from the cache

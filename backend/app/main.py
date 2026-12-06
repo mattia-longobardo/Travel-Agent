@@ -1,14 +1,18 @@
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from app.routers import auth, admin, chats, agent, chat_groups, me, go, properties
 from app.db import SessionLocal
 from app.config import get_settings
+from app.deps import get_mcp
 from app.bootstrap import clear_stale_run_flags, ensure_admin
 from app.pricing import refresh_pricing
 
 log = logging.getLogger(__name__)
+MCP_HEALTH_TTL = 30.0  # seconds
 
 
 async def _pricing_refresher():
@@ -41,6 +45,26 @@ def create_app() -> FastAPI:
     @app.get("/api/health")
     async def health():
         return {"status": "ok"}
+
+    # Separate from /api/health on purpose: a lastminute outage must not mark the container
+    # unhealthy (autoheal would restart it for nothing). Cached so the probe can't be used to
+    # flood the upstream MCP.
+    mcp_health: dict = {"at": 0.0, "body": None}
+
+    @app.get("/api/health/mcp")
+    async def health_mcp():
+        now = time.monotonic()
+        if mcp_health["body"] is None or now - mcp_health["at"] > MCP_HEALTH_TTL:
+            try:
+                async with asyncio.timeout(20):
+                    tools = await get_mcp().health()
+                body = {"status": "ok", "tools": len(tools)}
+            except Exception as exc:
+                log.warning("MCP health check failed: %s", type(exc).__name__)
+                body = {"status": "unavailable"}
+            mcp_health.update(at=now, body=body)
+        body = mcp_health["body"]
+        return JSONResponse(body, status_code=200 if body["status"] == "ok" else 503)
 
     app.include_router(auth.router)
     app.include_router(admin.router)

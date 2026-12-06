@@ -1,6 +1,6 @@
 # Travel Agent
 
-Self-hosted AI travel planning assistant on `travel.longobardo.me`. A LangGraph multi-agent backend (FastAPI) and a Next.js 16 frontend, connected through Server-Sent Events, find and compare flights, hotels and flight+hotel packages by dates, budget and preferences. Search data comes from the lastminute MCP through the `mcp-remote` stdio bridge. Multi-user, with per-user chat history, sharing and autosave to PostgreSQL.
+Self-hosted AI travel planning assistant on `travel.longobardo.me`. A LangGraph multi-agent backend (FastAPI) and a Next.js 16 frontend, connected through Server-Sent Events, find and compare flights, hotels and flight+hotel packages by dates, budget and preferences. Search data comes from the lastminute MCP through the native Python streamable HTTP client (`mcp` SDK, pinned). `GET /api/health/mcp` checks the MCP connection (200 or 503, cached 30 s). Multi-user, with per-user chat history, sharing and autosave to PostgreSQL.
 
 ## Architecture
 

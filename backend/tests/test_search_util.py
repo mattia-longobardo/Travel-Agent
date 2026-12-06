@@ -1,5 +1,6 @@
 import asyncio
 import pytest
+from app.agent import telemetry
 from app.agent.search import bounded_call
 
 
@@ -42,3 +43,30 @@ async def test_bounded_call_limits_concurrency():
     sem = asyncio.Semaphore(2)
     await asyncio.gather(*(bounded_call(mcp, "t", {}, sem) for _ in range(8)))
     assert mcp.peak <= 2
+
+
+@pytest.mark.asyncio
+async def test_bounded_call_records_mcp_outcome():
+    tok = telemetry.start_run()
+    try:
+        sem = asyncio.Semaphore(4)
+        await bounded_call(BoomMcp(), "t", {}, sem)
+        assert telemetry.mcp_unavailable() == "t: RuntimeError: boom"
+        await bounded_call(OkMcp(), "t", {}, sem)
+        assert telemetry.mcp_unavailable() is None  # one success: it is "no offers", not an outage
+    finally:
+        telemetry.reset(tok)
+
+
+@pytest.mark.asyncio
+async def test_bounded_call_unwraps_exception_groups():
+    class GroupMcp:
+        async def call_tool(self, name, args):
+            raise ExceptionGroup("unhandled errors in a TaskGroup", [ConnectionError("403")])
+
+    tok = telemetry.start_run()
+    try:
+        await bounded_call(GroupMcp(), "t", {}, asyncio.Semaphore(1))
+        assert telemetry.mcp_unavailable() == "t: ConnectionError: 403"
+    finally:
+        telemetry.reset(tok)

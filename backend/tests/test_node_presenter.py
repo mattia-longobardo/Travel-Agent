@@ -477,3 +477,17 @@ async def test_presenter_keeps_exact_flight_times_when_link_generation_times_out
     assert "17:25" in card["flight_summary"] and "21:05" in card["flight_summary"]
     # Checkout generation timed out: the URL falls back safely, while exact flight data survives.
     assert card["booking_url"].startswith("https://www.it.lastminute.com/s/tsx/336937?")
+
+
+@pytest.mark.asyncio
+async def test_presenter_reports_mcp_outage_instead_of_no_offers():
+    from app.agent import telemetry
+    from app.agent.nodes.presenter import MCP_UNAVAILABLE_MESSAGE
+    tok = telemetry.start_run()
+    try:
+        telemetry.mcp_result(False, "lastminute__search_flights: ConnectionError: 403")
+        out = await presenter_node({"ranked": []}, StubLLM())
+    finally:
+        telemetry.reset(tok)
+    assert out["final_message"] == MCP_UNAVAILABLE_MESSAGE
+    assert out["ranked"] == []
