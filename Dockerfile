@@ -5,7 +5,7 @@ FROM node:26-alpine AS frontend-builder
 WORKDIR /app
 
 COPY frontend/package.json frontend/package-lock.json* ./
-RUN npm ci --legacy-peer-deps
+RUN npm ci
 
 COPY frontend/ ./
 RUN npm run build

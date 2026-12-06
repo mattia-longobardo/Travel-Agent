@@ -436,3 +436,46 @@ async def test_parallel_fanout_path_permutations_are_canonicalized(seeded):
         "intake", "flight", "hotel", "package", "optimizer",
     ])
     assert canonical["count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_cost_uses_the_model_of_each_call(seeded):
+    """A run that called the main and the fast model prices each model's tokens at its own rate."""
+    from app.pricing import run_cost_usd
+    usage = {"gpt-5.4": {"prompt_tokens": 1_000_000, "completion_tokens": 0},
+             "gpt-5.6-luna": {"prompt_tokens": 1_000_000, "completion_tokens": 0}}
+    assert run_cost_usd(usage) == pytest.approx(3.5)  # 2.50 + 1.00, not 2 x 2.50
+    async with seeded._sessionmaker() as s:
+        s.add(RunTelemetry(chat_id=seeded._ids["c1"], user_id=seeded._ids["bob"], node_path=["intake"],
+                           prompt_tokens=2_000_000, completion_tokens=0, total_tokens=2_000_000,
+                           latency_ms=100, model="gpt-5.4", usage_by_model=usage,
+                           cost_usd=run_cost_usd(usage), ok=True))
+        await s.commit()
+    await _login(seeded, "a@x")
+    models = (await seeded.get("/api/admin/analytics/models")).json()
+    main = next(i for i in models["items"] if i["model"] == "gpt-5.4")
+    fast = next(i for i in models["items"] if i["model"] == "gpt-5.6-luna")
+    assert main["runs"] == 2 and main["prompt_tokens"] == 1_000_010
+    assert fast["runs"] == 1 and fast["cost_usd"] == pytest.approx(1.0)
+    overview = (await seeded.get("/api/admin/analytics/overview")).json()
+    assert overview["estimated_cost_usd"] == pytest.approx(3.5 + 0.000085)
+    assert sum(d["estimated_cost_usd"] for d in overview["by_day"]) == pytest.approx(3.5 + 0.000085)
+    detail = (await seeded.get(f"/api/admin/analytics/chats/{seeded._ids['c1']}")).json()
+    assert detail["stats"]["estimated_cost_usd"] == pytest.approx(3.5 + 0.000085)
+
+
+@pytest.mark.asyncio
+async def test_unpriced_model_in_a_run_marks_cost_partial(seeded):
+    from app.pricing import run_cost_usd
+    usage = {"gpt-5.4": {"prompt_tokens": 10, "completion_tokens": 0},
+             "unknown-model": {"prompt_tokens": 10, "completion_tokens": 0}}
+    assert run_cost_usd(usage) is None
+    async with seeded._sessionmaker() as s:
+        s.add(RunTelemetry(chat_id=seeded._ids["c2"], user_id=seeded._ids["bob"], node_path=["intake"],
+                           prompt_tokens=20, completion_tokens=0, total_tokens=20, latency_ms=1,
+                           model="gpt-5.4", usage_by_model=usage, cost_usd=None, ok=True))
+        await s.commit()
+    await _login(seeded, "a@x")
+    rows = (await seeded.get("/api/admin/analytics/chats", params={"range": "all"})).json()["items"]
+    roma = next(r for r in rows if r["chat_id"] == seeded._ids["c2"])
+    assert roma["has_unpriced"] is True

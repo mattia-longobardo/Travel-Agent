@@ -68,3 +68,16 @@ test("desktop historical mini-card labels homes as Casa and filters stale star w
   expect(screen.queryByText(/sotto le 4/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/hotel/i)).not.toBeInTheDocument();
 });
+
+test("a flight booking link with an unsafe scheme is never rendered", () => {
+  const bad = { ...packageItem("volo", "flight_only"), booking_url: "javascript:alert(1)" };
+  const good = { ...packageItem("volo2", "flight_only"), booking_url: "https://www.it.lastminute.com/flights" };
+  render(
+    <ResultsPanel packages={[bad, good]} groups={[]} selectedLocation={null} onSelectLocation={() => {}}
+      resultBatches={[]} selectedResultBatchId={null} onSelectResultBatch={() => {}} />
+  );
+  const links = screen.getAllByRole("link", { name: /prenota volo/i });
+  expect(links).toHaveLength(1);
+  expect(links[0]).toHaveAttribute("href", "https://www.it.lastminute.com/flights");
+  expect(document.querySelector('a[href^="javascript:"]')).not.toBeInTheDocument();
+});

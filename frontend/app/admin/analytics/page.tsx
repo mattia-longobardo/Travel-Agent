@@ -264,8 +264,8 @@ export default function AdminAnalytics() {
           <Card>
             <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
               <div>
-                <CardTitle>Esiti giornalieri</CardTitle>
-                <p className="mt-1 text-xs text-muted-foreground">Le interruzioni utente sono separate dagli errori tecnici.</p>
+                <CardTitle>Esiti dei run</CardTitle>
+                <p className="mt-1 text-xs text-muted-foreground">Le interruzioni utente sono separate dagli errori tecnici. Oltre 90 giorni le barre sono settimanali, oltre un anno mensili.</p>
               </div>
               <Button type="button" variant="outline" size="sm" onClick={openErrors}>Dettaglio errori</Button>
             </CardHeader>
@@ -275,7 +275,7 @@ export default function AdminAnalytics() {
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Costo giornaliero</CardTitle>
+              <CardTitle>Costo nel periodo</CardTitle>
               <p className="text-xs text-muted-foreground">Passa sul grafico per vedere costo, copertura tariffaria e token.</p>
             </CardHeader>
             <CardContent>

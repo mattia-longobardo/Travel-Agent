@@ -1,3 +1,4 @@
+import { safeHref } from "@/lib/utils";
 import Image from "next/image";
 import {
   Card,
@@ -37,15 +38,6 @@ function imageForDestination(destination: string) {
 
 function isRemote(url?: string | null): url is string {
   return !!url && /^https?:\/\//.test(url);
-}
-
-// Only allow http(s) links as an href — a hostile data source could otherwise smuggle
-// a `javascript:` URL. Returns the first valid url, or undefined if none qualify.
-function safeHref(...urls: (string | null | undefined)[]): string | undefined {
-  for (const url of urls) {
-    if (url && /^https?:\/\//.test(url)) return url;
-  }
-  return undefined;
 }
 
 function formatDay(iso?: string | null): string {
@@ -100,7 +92,7 @@ export function PackageCard({ data }: { data: PackageCardData }) {
         : "";
   const hotelHref = safeHref(data.hotel_url, data.booking_url);
   const flightHref = safeHref(data.flight_url);
-  const hasDualCtas = isSeparate && (isRemote(data.hotel_url) || isRemote(data.flight_url));
+  const hasDualCtas = isSeparate && !!(safeHref(data.hotel_url) || safeHref(data.flight_url));
   const bookingHref = safeHref(data.booking_url);
   const showBreakdown =
     isSeparate &&

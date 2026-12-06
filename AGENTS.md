@@ -12,7 +12,7 @@ Follow skill `coding-hygiene` and the "Coding hygiene" section of `/home/mattia/
 
 | Target | What it runs |
 |---|---|
-| `make install` | `npm ci --legacy-peer-deps` in `frontend/` |
+| `make install` | `npm ci` in `frontend/` |
 | `make lint` | ESLint on the frontend |
 | `make test` | backend pytest (SQLite + fakeredis, through uv with `uv.lock`) and frontend vitest |
 | `make ci` | install, lint, test: the only step of `.github/workflows/ci.yml` |

@@ -1,3 +1,4 @@
+import { safeHref } from "@/lib/utils";
 import { BarChart3 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { LocationSelector } from "@/components/LocationSelector";
@@ -48,8 +49,8 @@ export function MiniResult({ item }: { item: PackageCardData }) {
       {item.kind !== "flight_only" && (
         <div className="mt-2"><AccommodationViewButton data={item} compact /></div>
       )}
-      {item.kind === "flight_only" && item.booking_url && (
-        <a href={item.booking_url} target="_blank" rel="noopener noreferrer"
+      {item.kind === "flight_only" && safeHref(item.booking_url) && (
+        <a href={safeHref(item.booking_url)} target="_blank" rel="noopener noreferrer"
           className="mt-2 inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-[var(--travel-coral)] px-2 text-xs font-semibold text-white">
           Prenota volo
         </a>

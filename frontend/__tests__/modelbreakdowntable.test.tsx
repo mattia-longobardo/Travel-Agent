@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { ModelBreakdownTable } from "@/components/admin/ModelBreakdownTable";
 
 const data = { items: [
@@ -12,8 +12,17 @@ const data = { items: [
 
 test("renders models, cost and n/d", () => {
   render(<ModelBreakdownTable data={data} />);
-  expect(screen.getByText("gpt-5.4")).toBeInTheDocument();
+  // Card list (mobile, below sm) and table (sm and up) render the same rows.
+  expect(screen.getAllByText("gpt-5.4")).toHaveLength(2);
   expect(screen.getAllByText("n/d").length).toBeGreaterThan(0);
-  expect(screen.getByText("100.0%")).toBeInTheDocument();
+  expect(screen.getAllByText("100.0%")).toHaveLength(2);
   expect(screen.getByText(/stima/i)).toBeInTheDocument();  // unpriced note
+});
+
+test("mobile cards replace the wide table below sm", () => {
+  render(<ModelBreakdownTable data={data} />);
+  const cards = screen.getByRole("list", { name: /modelli e costi/i });
+  expect(cards).toHaveClass("sm:hidden");
+  expect(within(cards).getByText("gpt-x")).toBeInTheDocument();
+  expect(screen.getByRole("table").parentElement).toHaveClass("hidden", "sm:block");
 });

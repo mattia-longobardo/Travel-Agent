@@ -169,3 +169,14 @@ def cost_usd(model: str | None, prompt_tokens: int, completion_tokens: int) -> f
         return None
     return round(prompt_tokens / 1_000_000 * price["input"]
                  + completion_tokens / 1_000_000 * price["output"], 6)
+
+
+def run_cost_usd(usage_by_model: dict) -> float | None:
+    """Cost of one run, each model's tokens at that model's price; None if one is unpriced."""
+    total = 0.0
+    for model, u in usage_by_model.items():
+        cost = cost_usd(model, int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)))
+        if cost is None:
+            return None
+        total += cost
+    return round(total, 6)

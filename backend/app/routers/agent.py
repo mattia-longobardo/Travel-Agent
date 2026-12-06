@@ -16,6 +16,7 @@ from app.config import get_settings
 from app.models import Chat, Message, RunTelemetry, User
 from app.chat_titles import DEFAULT_CHAT_TITLE, generate_chat_title
 from app.agent import telemetry
+from app.pricing import run_cost_usd
 from app.agent.stream import run_graph_events
 
 router = APIRouter(prefix="/api/chats", tags=["agent"])
@@ -284,7 +285,8 @@ async def post_message(chat_id: int, body: MessageIn,
                         node_path=node_path,
                         prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"],
                         total_tokens=usage["total_tokens"], latency_ms=latency_ms,
-                        model=model_name, ok=(err is None), error=err))
+                        model=model_name, usage_by_model=usage["by_model"],
+                        cost_usd=run_cost_usd(usage["by_model"]), ok=(err is None), error=err))
                 except Exception:
                     pass
                 await db2.commit()

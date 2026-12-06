@@ -6,7 +6,7 @@ help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
 
 install: ## Install the frontend dependencies (the backend runs through uv)
-	cd frontend && npm ci --legacy-peer-deps
+	cd frontend && npm ci
 
 lint: ## ESLint on the frontend
 	cd frontend && npm run lint
