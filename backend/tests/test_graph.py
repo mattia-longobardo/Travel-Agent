@@ -19,7 +19,7 @@ def test_after_scout_routes_by_search_mode():
     assert after_scout({"destinations": [], "final_message": "ciao"}) is END
 
 class StubLLM:
-    async def complete_json(self, system, user):
+    async def complete_json(self, system, user, schema=None):
         if "Intake" in system:
             return {"date_from": "2026-08-19", "date_to": "2026-08-26", "nights": 7, "adults": 2,
                     "budget_per_person": 750, "min_stars": 4, "destination_hint": "Canarie"}
@@ -60,7 +60,7 @@ async def test_graph_runs_to_presenter_after_destination_selected():
 @pytest.mark.asyncio
 async def test_graph_stops_at_question_when_budget_missing():
     class NoBudget(StubLLM):
-        async def complete_json(self, system, user):
+        async def complete_json(self, system, user, schema=None):
             if "Intake" in system:
                 return {"date_from": "2026-08-19", "nights": 7, "adults": 2, "budget_per_person": None,
                         "min_stars": 4, "destination_hint": "Canarie"}
@@ -87,7 +87,7 @@ async def test_intake_does_not_reask_duration_across_turns():
         concatenated-text case) on every later intake call."""
         def __init__(self):
             self.intake_calls = 0
-        async def complete_json(self, system, user):
+        async def complete_json(self, system, user, schema=None):
             if "Intake" in system:
                 self.intake_calls += 1
                 if self.intake_calls == 1:
@@ -117,3 +117,37 @@ async def test_intake_does_not_reask_duration_across_turns():
     assert q is None or q.get("id") != "trip_nights"
     assert second.get("trip_nights") == 7
     assert second.get("final_message") == "Proposte pronte."
+
+
+@pytest.mark.asyncio
+async def test_intake_and_scout_use_the_fast_model_presenter_the_main_one():
+    class Tagged(StubLLM):
+        def __init__(self, tag, log): self.tag, self.log = tag, log
+        async def complete_json(self, system, user, schema=None):
+            self.log.append(("json", self.tag)); return await super().complete_json(system, user)
+        async def complete_text(self, system, user):
+            self.log.append(("text", self.tag)); return await super().complete_text(system, user)
+
+    log = []
+    g = build_graph(Tagged("main", log), StubMcp(), llm_fast=Tagged("fast", log))
+    state = {"chat_id": 1, "origin_coords": (45.46, 9.19), "selected_destination": "TFS",
+             "scout_candidates": [{"name": "Tenerife", "iata": "TFS", "reason": "Canarie"}],
+             "messages": [{"role": "user", "content": "Canarie agosto 2 persone 750€ 4 stelle"}]}
+    await g.ainvoke(state, config={"configurable": {"thread_id": "fast"}})
+    assert {t for kind, t in log if kind == "json"} == {"fast"}
+    assert ("text", "main") in log  # presenter summary
+
+
+@pytest.mark.asyncio
+async def test_intake_llm_failure_ends_the_turn_with_rephrase():
+    from app.agent.nodes.intake import REPHRASE_MESSAGE
+
+    class Down(StubLLM):
+        async def complete_json(self, system, user, schema=None):
+            raise TimeoutError("openai timeout")
+
+    g = build_graph(Down(), StubMcp())
+    final = await g.ainvoke({"chat_id": 1, "messages": [{"role": "user", "content": "x"}]},
+                            config={"configurable": {"thread_id": "down"}})
+    assert final["final_message"] == REPHRASE_MESSAGE
+    assert not final.get("destinations")

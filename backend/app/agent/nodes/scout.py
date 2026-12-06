@@ -1,3 +1,19 @@
+from app.agent.llm import json_schema
+
+_S = {"type": "string"}
+DESTINATIONS_SCHEMA = json_schema("destinations", {"destinations": {"type": "array", "items": {
+    "type": "object", "additionalProperties": False,
+    "required": ["name", "iata", "reason", "description"],
+    "properties": {"name": _S, "iata": _S, "reason": _S, "description": _S}}}})
+HOTEL_DEST_SCHEMA = json_schema("hotel_destinations", {"destinations": {"type": "array", "items": {
+    "type": "object", "additionalProperties": False, "required": ["name", "iata"],
+    "properties": {"name": _S, "iata": _S}}}})
+INTENT_SCHEMA = json_schema("intent", {"intent": {"type": "string",
+                                                  "enum": ["confirm", "proceed", "refine"]}})
+SPECIFIC_SCHEMA = json_schema("specific", {"specific": {"type": "boolean"}})
+FOLLOWUP_SCHEMA = json_schema("followup", {"intent": {"type": "string",
+                                                      "enum": ["keep", "change", "chat"]}})
+
 SYSTEM = (
     "Sei il Destination Advisor. Dato un punto di partenza (IATA), un periodo e un suggerimento "
     "anche vago (es. \"al mare come la Spagna, altre proposte?\" oppure \"qualcosa tipo le Azzorre\"), "
@@ -77,7 +93,7 @@ HOTEL_DEST_SYSTEM = (
 
 async def _destinations_for_hotels(llm, hotels: list[str]) -> list[dict]:
     user = "Hotel: " + "; ".join(hotels)
-    data = await llm.complete_json(HOTEL_DEST_SYSTEM, user)
+    data = await llm.complete_json(HOTEL_DEST_SYSTEM, user, schema=HOTEL_DEST_SCHEMA)
     out = []
     for d in (data.get("destinations") or [])[:4]:
         if d.get("iata"):
@@ -166,7 +182,7 @@ async def _classify_followup(llm, committed: list[dict], message: str) -> str:
     names = ", ".join(_label_of(d) for d in committed if _label_of(d)) or "(nessuna)"
     user = f"Destinazioni della ricerca precedente: {names}. Nuovo messaggio: \"{message}\"."
     try:
-        data = await llm.complete_json(FOLLOWUP_SYSTEM, user)
+        data = await llm.complete_json(FOLLOWUP_SYSTEM, user, schema=FOLLOWUP_SCHEMA)
         intent = str((data or {}).get("intent") or "").strip().lower()
     except Exception:
         intent = ""
@@ -214,7 +230,7 @@ async def _generate(llm, state, exclude: list[dict] | None = None) -> list[dict]
         avoid = (" NON riproporre queste destinazioni già mostrate (proponine di DIVERSE, anche "
                  "meno ovvie ma sempre coerenti per distanza/clima/stagione): " + ", ".join(names) + ".")
     user = f"Origine: {origin}. Periodo: {state.get('date_from')}. Suggerimento: {hint}.{avoid}"
-    data = await llm.complete_json(SYSTEM, user)
+    data = await llm.complete_json(SYSTEM, user, schema=DESTINATIONS_SCHEMA)
     return (data.get("destinations") or [])[:5]
 
 
@@ -225,7 +241,7 @@ async def _resolve_concrete(llm, hint: str) -> list[dict]:
     if not (hint or "").strip():
         return []
     try:
-        data = await llm.complete_json(RESOLVE_SYSTEM, str(hint))
+        data = await llm.complete_json(RESOLVE_SYSTEM, str(hint), schema=DESTINATIONS_SCHEMA)
     except Exception:
         return []
     return (data.get("destinations") or [])
@@ -245,7 +261,7 @@ async def _hint_is_specific(llm, hint: str) -> bool:
     if not (hint or "").strip():
         return False
     try:
-        data = await llm.complete_json(SPECIFIC_SYSTEM, hint)
+        data = await llm.complete_json(SPECIFIC_SYSTEM, hint, schema=SPECIFIC_SCHEMA)
         return bool((data or {}).get("specific"))
     except Exception:
         return False
@@ -270,7 +286,7 @@ async def _classify_intent(llm, selected, candidates: list[dict], hint: str) -> 
     user = (f"Proposte precedenti: {options}. Preferenza accumulata: {hint}. "
             f"Risposta dell'utente: \"{selected}\".")
     try:
-        data = await llm.complete_json(INTENT_SYSTEM, user)
+        data = await llm.complete_json(INTENT_SYSTEM, user, schema=INTENT_SCHEMA)
         intent = str((data or {}).get("intent") or "").strip().lower()
     except Exception:
         intent = ""

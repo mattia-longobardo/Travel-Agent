@@ -38,9 +38,16 @@ async def require_admin(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+# A hung LLM call must fail fast enough for the node fallbacks to answer well inside
+# RUN_TIMEOUT_SECS (the SDK default is 600 s).
+OPENAI_TIMEOUT_SECS = 60
+OPENAI_MAX_RETRIES = 2
+
+
 @lru_cache
 def get_openai() -> AsyncOpenAI:
-    return AsyncOpenAI(api_key=get_settings().openai_api_key)
+    return AsyncOpenAI(api_key=get_settings().openai_api_key,
+                       timeout=OPENAI_TIMEOUT_SECS, max_retries=OPENAI_MAX_RETRIES)
 
 
 @lru_cache
@@ -73,13 +80,14 @@ def set_checkpointer(checkpointer) -> None:
 def get_graph():
     settings = get_settings()
     llm = OpenAILLM(get_openai(), settings.openai_model)
+    llm_fast = OpenAILLM(get_openai(), settings.openai_model_fast)
     mcp = get_mcp()
     if _checkpointer is not None:
         checkpointer = _checkpointer
     else:
         from langgraph.checkpoint.memory import MemorySaver
         checkpointer = MemorySaver()
-    return build_graph(llm, mcp, checkpointer=checkpointer)
+    return build_graph(llm, mcp, checkpointer=checkpointer, llm_fast=llm_fast)
 
 
 def thread_id(chat_id: int) -> str:

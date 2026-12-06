@@ -3,7 +3,7 @@ from app.agent.nodes.scout import scout_node, QUESTION_ID, RESOLVE_SYSTEM, SPECI
 
 class StubLLM:
     def __init__(self, payload): self.payload = payload
-    async def complete_json(self, system, user): return self.payload
+    async def complete_json(self, system, user, schema=None): return self.payload
 
 
 class PromptAwareLLM:
@@ -13,7 +13,7 @@ class PromptAwareLLM:
     - the 'resolve concrete' prompt (RESOLVE_SYSTEM) returns the NAMED city itself.
     A prompt-agnostic stub can't surface the New York→Boston bug; this can."""
     def __init__(self): self.calls = []
-    async def complete_json(self, system, user):
+    async def complete_json(self, system, user, schema=None):
         self.calls.append((system, user))
         if system is SPECIFIC_SYSTEM:
             return {"specific": True}
@@ -48,7 +48,7 @@ async def test_scout_confirm_free_text_resolves_named_city_not_a_neighbor():
              "selected_destination": "New York"}
 
     class ConfirmThenResolve(PromptAwareLLM):
-        async def complete_json(self, system, user):
+        async def complete_json(self, system, user, schema=None):
             # First call is the intent classifier (neither SPECIFIC nor RESOLVE) -> confirm.
             if system is not RESOLVE_SYSTEM and system is not SPECIFIC_SYSTEM and not self.calls:
                 self.calls.append((system, user))
@@ -62,7 +62,7 @@ async def test_scout_confirm_free_text_resolves_named_city_not_a_neighbor():
 class SequenceLLM:
     """Returns queued payloads in order, one per complete_json call."""
     def __init__(self, *payloads): self.payloads = list(payloads); self.calls = []
-    async def complete_json(self, system, user):
+    async def complete_json(self, system, user, schema=None):
         self.calls.append((system, user))
         return self.payloads.pop(0) if self.payloads else {}
 
@@ -249,7 +249,7 @@ async def test_scout_asks_when_classifier_errors():
     """Task 4 / Item 1: 'nel dubbio false' — a failing classifier must NOT skip the question."""
     class BoomThenGenerate:
         def __init__(self): self.n = 0
-        async def complete_json(self, system, user):
+        async def complete_json(self, system, user, schema=None):
             self.n += 1
             if self.n == 1:
                 raise RuntimeError("classifier exploded")
@@ -500,7 +500,7 @@ class FollowupLLM:
     """complete_json answers the follow-up classifier; complete_text the chat reply."""
     def __init__(self, intent, extra_json=None):
         self.intent = intent; self.extra = list(extra_json or []); self.json_calls = []
-    async def complete_json(self, system, user):
+    async def complete_json(self, system, user, schema=None):
         self.json_calls.append((system, user))
         if len(self.json_calls) == 1:
             return {"intent": self.intent}

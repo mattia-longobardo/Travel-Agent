@@ -491,3 +491,24 @@ async def test_presenter_reports_mcp_outage_instead_of_no_offers():
         telemetry.reset(tok)
     assert out["final_message"] == MCP_UNAVAILABLE_MESSAGE
     assert out["ranked"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply", ["error", ""])
+async def test_presenter_falls_back_to_deterministic_summary(reply):
+    class BrokenLLM:
+        async def complete_text(self, s, u):
+            if reply == "error":
+                raise TimeoutError("openai timeout")
+            return reply
+
+    state = {"budget_per_person": 500, "adults": 1, "ranked": [
+        {"id": "a", "kind": "package", "destination": "Tenerife (TFS)", "price_per_person": 350,
+         "unmet": [], "flight_summary": "vp", "_pricing_id": "p", "_rate_id": "r"},
+        {"id": "b", "kind": "package", "destination": "Malta (MLA)", "price_per_person": 600,
+         "unmet": ["budget"], "flight_summary": "vp", "_pricing_id": "p", "_rate_id": "r"}]}
+    out = await presenter_node(state, BrokenLLM(), mcp=None)
+    msg = out["final_message"]
+    assert "2 proposte" in msg and "Tenerife (TFS) a 350€" in msg
+    assert "1 su 2 superano il budget di 500€" in msg
+    assert len(out["ranked"]) == 2

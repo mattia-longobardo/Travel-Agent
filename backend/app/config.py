@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     redis_db: int = 4
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1"
+    # Short JSON extraction/classification (intake, scout); the presenter keeps openai_model.
+    openai_model_fast: str = "gpt-4.1-mini"
     lastminute_mcp_url: str = "https://mcp.lastminute.com/mcp"
     admin_username: str = "admin"
     admin_password: str = "admin"

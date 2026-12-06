@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from app.agent.links import (
     booking_fallback_url, hotel_review_url, property_presentation_url, italian_storefront_url,
     HOTEL_FALLBACK_URL, FLIGHT_FALLBACK_URL,
@@ -8,6 +9,8 @@ from app.agent.nodes.package import flight_details_summary, flight_summary_has_t
 from app.agent.price import parse_price
 from app.agent import telemetry
 from app.agent.tool_perimeters import NS
+
+log = logging.getLogger(__name__)
 
 SYSTEM = ("Sei il Concierge. Riassumi in italiano, in 2-4 frasi, le proposte di viaggio trovate, "
           "evidenziando quella col miglior rapporto qualità/prezzo e l'alternativa più economica. "
@@ -170,6 +173,19 @@ def _package_flight_summary(card, enriched: str | None) -> str:
     return "Orari del volo non disponibili"
 
 
+def _fallback_summary(ranked, cheapest, budget, over_budget) -> str:
+    """Summary without the LLM, from the same facts the concierge is grounded on."""
+    n = len(ranked)
+    parts = [f"Ho trovato {n} {'proposta' if n == 1 else 'proposte'}: la più economica è "
+             f"{cheapest['destination']} a {cheapest['price_per_person']}€ a persona."]
+    if budget and over_budget:
+        parts.append(f"{over_budget} su {n} superano il budget di {int(budget)}€ a persona.")
+    elif budget:
+        parts.append(f"Tutte rientrano nel budget di {int(budget)}€ a persona.")
+    parts.append("Trovi i dettagli e i link di prenotazione nelle card.")
+    return " ".join(parts)
+
+
 async def presenter_node(state, llm, mcp=None) -> dict:
     ranked = state.get("ranked", [])
     if not ranked and telemetry.mcp_unavailable():
@@ -206,7 +222,12 @@ async def presenter_node(state, llm, mcp=None) -> dict:
                              f"{int(budget)}€ a persona; le altre rientrano.")
         else:
             grounding.append(f"Tutte le proposte rientrano nel budget di {int(budget)}€ a persona.")
-    final = await llm.complete_text(SYSTEM, " ".join(grounding))
+    try:
+        final = (await llm.complete_text(SYSTEM, " ".join(grounding)) or "").strip()
+    except Exception:
+        log.exception("presenter LLM call failed, using the deterministic summary")
+        final = ""
+    final = final or _fallback_summary(ranked, cheapest, budget, over_budget)
 
     adults = state.get("adults", 1) or 1
     sem = asyncio.Semaphore(_CONCURRENCY)
