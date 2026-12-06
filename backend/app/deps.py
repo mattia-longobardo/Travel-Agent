@@ -1,3 +1,4 @@
+import logging
 from functools import lru_cache
 from fastapi import Cookie, Depends, HTTPException
 from openai import AsyncOpenAI
@@ -55,14 +56,44 @@ from app.agent.llm import OpenAILLM
 from app.agent.graph import build_graph
 
 
+log = logging.getLogger(__name__)
+
+# Set by the app lifespan to the Postgres saver; tests and scripts without the lifespan fall
+# back to an in-memory saver.
+_checkpointer = None
+
+
+def set_checkpointer(checkpointer) -> None:
+    global _checkpointer
+    _checkpointer = checkpointer
+    get_graph.cache_clear()
+
+
 @lru_cache
 def get_graph():
     settings = get_settings()
     llm = OpenAILLM(get_openai(), settings.openai_model)
     mcp = get_mcp()
-    try:
+    if _checkpointer is not None:
+        checkpointer = _checkpointer
+    else:
         from langgraph.checkpoint.memory import MemorySaver
         checkpointer = MemorySaver()
-    except Exception:
-        checkpointer = None
     return build_graph(llm, mcp, checkpointer=checkpointer)
+
+
+def thread_id(chat_id: int) -> str:
+    return f"chat-{chat_id}"
+
+
+async def forget_chats(chat_ids) -> None:
+    """Delete the agent state of deleted chats. Best effort: a failure leaves orphan
+    checkpoint rows, never blocks the delete."""
+    checkpointer = _checkpointer  # in-memory fallback: nothing outlives the process anyway
+    if checkpointer is None:
+        return
+    for chat_id in chat_ids:
+        try:
+            await checkpointer.adelete_thread(thread_id(chat_id))
+        except Exception:
+            log.exception("could not delete the agent state of chat %s", chat_id)

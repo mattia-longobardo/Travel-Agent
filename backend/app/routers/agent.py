@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session, SessionLocal
-from app.deps import get_current_user, get_graph, get_openai
+from app.deps import get_current_user, get_graph, get_openai, thread_id
 from app.chat_access import user_chat_permission
 from app.config import get_settings
 from app.models import Chat, Message, RunTelemetry, User
@@ -190,7 +190,7 @@ async def post_message(chat_id: int, body: MessageIn,
         stopped = False
 
         async def consume():
-            async for ev in run_graph_events(graph, state, f"chat-{chat_id}"):
+            async for ev in run_graph_events(graph, state, thread_id(chat_id)):
                 acc["events"].append(ev)
                 if ev["type"] == "message":
                     acc["final_message"] = ev["content"]

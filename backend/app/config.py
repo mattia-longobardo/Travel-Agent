@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     admin_email: str = "admin@example.com"
 
     @property
+    def checkpoint_conninfo(self) -> str:
+        """libpq connection string for the LangGraph checkpointer (psycopg, same DB)."""
+        from psycopg.conninfo import make_conninfo
+        return make_conninfo(host=self.postgres_host, port=5432, dbname=self.postgres_db,
+                             user=self.postgres_user, password=self.db_travel_password)
+
+    @property
     def database_url(self) -> str:
         return (f"postgresql+asyncpg://{self.postgres_user}:{self.db_travel_password}"
                 f"@{self.postgres_host}:5432/{self.postgres_db}")

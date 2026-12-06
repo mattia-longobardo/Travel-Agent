@@ -7,13 +7,14 @@ from fastapi.responses import JSONResponse
 from app.routers import auth, admin, chats, agent, chat_groups, me, go, properties
 from app.db import SessionLocal
 from app.config import get_settings
-from app.deps import get_mcp
+from app.deps import get_mcp, set_checkpointer
 from app.bootstrap import clear_stale_run_flags, ensure_admin
 from app.pricing import refresh_pricing
 
 log = logging.getLogger(__name__)
 MCP_HEALTH_TTL = 30.0  # seconds
 MCP_STARTUP_TIMEOUT = 15.0  # seconds
+CHECKPOINT_POOL_SIZE = 5
 
 
 async def _pricing_refresher():
@@ -39,17 +40,37 @@ async def _mcp_readiness() -> None:
 
 
 @asynccontextmanager
+async def _postgres_checkpointer(conninfo: str):
+    """LangGraph checkpointer on the app database, so chats survive a restart. setup() creates
+    or migrates its own tables (checkpoint_*) and is idempotent."""
+    from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+    from psycopg.rows import dict_row
+    from psycopg_pool import AsyncConnectionPool
+    async with AsyncConnectionPool(
+        conninfo, min_size=1, max_size=CHECKPOINT_POOL_SIZE, open=False,
+        kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+    ) as pool:
+        saver = AsyncPostgresSaver(pool)
+        await saver.setup()
+        yield saver
+
+
+@asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings = get_settings()
     async with SessionLocal() as db:
-        await ensure_admin(db, get_settings())
+        await ensure_admin(db, settings)
         await clear_stale_run_flags(db)
-    await _mcp_readiness()
-    pricing_task = asyncio.create_task(_pricing_refresher())
-    try:
-        yield
-    finally:
-        pricing_task.cancel()
-        await get_mcp().aclose()
+    async with _postgres_checkpointer(settings.checkpoint_conninfo) as saver:
+        set_checkpointer(saver)
+        await _mcp_readiness()
+        pricing_task = asyncio.create_task(_pricing_refresher())
+        try:
+            yield
+        finally:
+            pricing_task.cancel()
+            await get_mcp().aclose()
+            set_checkpointer(None)
 
 
 def create_app() -> FastAPI:
