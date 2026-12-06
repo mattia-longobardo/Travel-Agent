@@ -485,3 +485,57 @@ async def test_presenter_falls_back_to_deterministic_summary(reply):
     assert "2 proposte" in msg and "Tenerife (TFS) a 350€" in msg
     assert "1 su 2 superano il budget di 500€" in msg
     assert len(out["ranked"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_new_providers_card_links_labels_and_extras():
+    """A Kiwi flight + trivago stay card books the stay on trivago (no lastminute checkout ids),
+    keeps the provider labels, and receives the weather and car-rental extras."""
+    from app.agent.nodes.optimizer import optimizer_node
+    from app.agent.providers import ProviderRegistry
+    from app.agent.providers.base import Adapter
+
+    class Weather(Adapter):
+        name, capabilities = "w", frozenset({"enrich"})
+        async def enrich(self, call, q):
+            assert q.slots == (("2027-02-12", "2027-02-15"),) and q.dest["name"] == "Barcellona"
+            return {"weather": {"kind": "last_year", "t_max": 16}}
+
+    class Cars(Adapter):
+        name, capabilities = "c", frozenset({"enrich"})
+        async def enrich(self, call, q):
+            return {"car_rental": {"price_total": 27.32, "affiliate": True}}
+
+    state = {"destinations": [{"name": "Barcellona", "iata": "BCN"}], "adults": 2,
+             "flights": {"BCN": [{"price_per_person": 53.0, "currency": "EUR", "provider": "kiwi",
+                                  "summary": "MXP 22:30 → BCN 00:10+1", "departure_iata": "MXP",
+                                  "deeplink": "https://kiwi.com/u/x", "date_from": "2027-02-12",
+                                  "date_to": "2027-02-15"}]},
+             "hotels": {"BCN": [{"price_per_person": 263.5, "currency": "EUR", "provider": "trivago",
+                                 "name": "Acta Atrium Palace", "rating": 85, "advertiser": "Booking.com",
+                                 "deeplink": "https://www.trivago.it/it/lm/x", "date_from": "2027-02-12",
+                                 "date_to": "2027-02-15"}]}}
+    state.update(await optimizer_node(state))
+    reg = ProviderRegistry(object(), adapters=(Weather(), Cars()), only=("w", "c"))
+    card = (await presenter_node(state, StubLLM(), None, reg))["ranked"][0]
+    assert card["kind"] == "separate"
+    assert (card["flight_provider"], card["hotel_provider"], card["hotel_advertiser"]) == (
+        "kiwi", "trivago", "Booking.com")
+    assert card["hotel_url"] == card["booking_url"] == "https://www.trivago.it/it/lm/x"
+    assert card["flight_url"] == "https://kiwi.com/u/x"
+    assert card["property_url"] is None
+    assert card["weather"]["t_max"] == 16 and card["car_rental"]["affiliate"] is True
+    assert not any(k.startswith("_") for k in card)
+
+
+@pytest.mark.asyncio
+async def test_empty_result_names_the_providers_that_did_not_answer():
+    from app.agent import telemetry
+    token = telemetry.start_run()
+    try:
+        telemetry.provider_result("lastminute", True)
+        telemetry.provider_result("kiwi", False, "kiwi: TimeoutError")
+        out = await presenter_node({"ranked": []}, StubLLM())
+    finally:
+        telemetry.reset(token)
+    assert out["final_message"].endswith("(Non hanno risposto: kiwi.)")

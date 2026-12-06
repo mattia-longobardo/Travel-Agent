@@ -1,15 +1,27 @@
 # Travel Agent
 
-Self-hosted AI travel planning assistant on `travel.longobardo.me`. A LangGraph multi-agent backend (FastAPI) and a Next.js 16 frontend, connected through Server-Sent Events, find and compare flights, hotels and flight+hotel packages by dates, budget and preferences. Search data comes from the lastminute MCP through the native Python streamable HTTP client (`mcp` SDK, pinned). `GET /api/health/mcp` (admin only) checks the MCP connection (200 or 503, cached 30 s, one check at a time). Multi-user, with per-user chat history, sharing and autosave to PostgreSQL.
+Self-hosted AI travel planning assistant on `travel.longobardo.me`. A LangGraph multi-agent backend (FastAPI) and a Next.js 16 frontend, connected through Server-Sent Events, find and compare flights, hotels and flight+hotel packages by dates, budget and preferences. Search data comes from six MCP providers (see Search providers) through the native Python MCP client (`mcp` SDK, pinned). `GET /api/health/mcp` (admin only) checks every provider (`ok`, `degraded` = some answer, 200; `unavailable` = none, 503; cached 30 s, one check at a time). Multi-user, with per-user chat history, sharing and autosave to PostgreSQL.
 
 ## Architecture
 
-- **Backend** (`backend/`, FastAPI): a LangGraph state machine with 7 agents in sequence: Intake (parses the query, origin from browser geolocation), Destination Scout, Flight, Hotel, Package, Budget Optimizer, Presenter. Each agent has a scoped subset of the lastminute tools. The agent state is checkpointed to PostgreSQL (`AsyncPostgresSaver`, `checkpoint_*` tables, see Data retention).
+- **Backend** (`backend/`, FastAPI): a LangGraph state machine with 7 agents in sequence: Intake (parses the query, origin from browser geolocation), Destination Scout, Flight, Hotel, Package, Budget Optimizer, Presenter. The search agents ask the provider registry for a capability, never a tool. The agent state is checkpointed to PostgreSQL (`AsyncPostgresSaver`, `checkpoint_*` tables, see Data retention).
 - **SSE contract**: `POST /api/chats/{chat_id}/messages` streams JSON lines: `agent_step` (`running` when a node starts, `done` when it ends), `question` (stops the stream), `package`, `message`, `done`.
 - **Frontend** (`frontend/`, Next.js 16, React 19, Tailwind v4, shadcn/ui): `/login` and the chat at `/` (agent timeline, question chips, package cards).
 - **Data**: shared PostgreSQL (`db_internal`) for users, chats, messages and settings; shared Redis DB 4 for sessions and DB 8 for the search cache.
+- **Search providers** (`app/agent/providers/`): a `ProviderRegistry` with capabilities `search_flights`, `search_stays`, `search_packages`, `enrich`, `checkout`. Each MCP is an adapter `SearchQuery → MCP tool → Offer` (price per person in EUR, `provider`, opaque checkout ids or a deeplink on the provider's domain). A new MCP is one adapter in `ADAPTERS`. A provider that fails adds no offers and does not block the others; its failure is a `provider` span in `run_telemetry`.
+
+  | Provider | Capability | Transport | Tools allowed | Pin |
+  |---|---|---|---|---|
+  | lastminute | flights, stays, packages, checkout | remote HTTP | 7 search/checkout tools | — |
+  | Kiwi.com | flights | remote HTTP | `search-flight` | `tools/list` sha256 |
+  | fli (Google Flights) | flights | stdio, `/opt/fli` (commit `f43a92d`, v0.11.1) | `search_flights` | build commit |
+  | trivago | stays (not with a requested area) | remote HTTP | 3 `trivago-*` | `tools/list` sha256 |
+  | Open-Meteo | enrich: weather | stdio, `/opt/open-meteo-mcp` (`open-meteo-mcp-server@2.5.7`) | `geocoding`, `weather_forecast`, `weather_archive` | lockfile |
+  | OctoTrip | enrich: car rental (affiliate links) | remote HTTP | `search` | `tools/list` sha256 |
+
+  Security Gatekeeper conditions: tools outside the allowlist are never indexed by `McpManager`; a `tools/list` whose hash differs from the pin disables the provider (error in the log and in `/api/health/mcp`) until a new verdict updates the pin; trivago gets fixed `IT`/`IT_IT`/`EUR`; OctoTrip never gets the driver age; fli runs only on stdio and reaches only `*.google.com` through the CONNECT allowlist proxy (`egress.py`); tool output is parsed as data and never reaches the LLM.
 - **Search cache** (`app/agent/search_cache.py`): the results of the MCP search tools stay in Redis for `SEARCH_CACHE_TTL_SECS` (default 15 min), key `search:<provider>:<tool>:<sha256 of the sorted arguments>`; identical calls in flight run once. Errors are not cached. Checkout (cart and link) always calls the provider, so the price is checked again.
-- **Telemetry** (`run_telemetry`, Analytics): per run, tokens per model with `cached_tokens`, search cache hits and misses, and `spans` (one per node, MCP call and LLM call: start, duration, outcome).
+- **Telemetry** (`run_telemetry`, Analytics): per run, tokens per model with `cached_tokens`, search cache hits and misses, and `spans` (one per node, MCP call and LLM call: start, duration, outcome; one `provider` span per provider with calls and last error).
 - **Image**: one container (`travel-agent`). `entrypoint.sh` runs the migrations, then FastAPI on `:8000` and Next.js on `:3000`; Next.js proxies `/api` to the backend on loopback. Traefik routes to `:3000` on `proxy_public`.
 
 ## Run
@@ -40,6 +52,8 @@ Copy `.env.example` to `.env` and fill it in. On the homeserver the variables ar
 | `OPENAI_REASONING_EFFORT` | `reasoning_effort` of every call (default `none`; empty for models without reasoning) |
 | `SEARCH_CACHE_TTL_SECS`, `SEARCH_CACHE_REDIS_DB` | Search cache lifetime (default `900`, `0` disables it) and Redis DB (default `8`) |
 | `LASTMINUTE_MCP_URL` | lastminute MCP endpoint (anonymous search) |
+| `MCP_PROVIDERS` | Enabled providers (default `lastminute,kiwi,fli,trivago,openmeteo,octotrip`) |
+| `FLI_MCP_COMMAND`, `OPEN_METEO_MCP_COMMAND` | Commands of the stdio servers (defaults: the copies installed in the image; empty disables) |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | First admin, created at startup (`ADMIN_PASSWORD`: at least 12 characters) |
 | `CHECKPOINT_RETENTION_DAYS` | Days of inactivity before the agent state of a chat is deleted (default `90`, minimum `1`) |
 

@@ -10,8 +10,11 @@ import logging
 from urllib.parse import urlencode, urlparse
 
 from app.agent.links import italian_storefront_url
-from app.agent.nodes.package import flight_details_summary
-from app.agent.tool_perimeters import NS
+from app.agent.providers.lastminute import (
+    CREATE_CART, CREATE_CHECKOUT_LINK, NAME, SELECT_HOTEL, flight_details_summary,
+)
+
+NS = NAME + "__"
 
 log = logging.getLogger(__name__)
 
@@ -56,7 +59,7 @@ async def resolve_ids(mcp, card, needs_flight_details: bool = False
     if not (mcp and sid and hid and card.get("date_from") and card.get("date_to")):
         return (str(pid) if pid else None, str(rid) if rid else None, None)
     try:
-        data = _first_dict(await mcp.call_tool(NS + "select_hotel_options", {
+        data = _first_dict(await mcp.call_tool(NS + SELECT_HOTEL, {
             "search_id": int(sid), "hotel_internal_id": int(hid),
             "date_from": card["date_from"], "date_to": card["date_to"]}))
         if not data:
@@ -76,11 +79,11 @@ async def resolve_ids(mcp, card, needs_flight_details: bool = False
 async def generate_link(mcp, pricing_id, rate_id) -> str | None:
     """Checkout URL for a room rate: create_cart, then create_checkout_link. None on failure."""
     try:
-        cart = _first_dict(await mcp.call_tool(NS + "create_cart", {
+        cart = _first_dict(await mcp.call_tool(NS + CREATE_CART, {
             "pricing_id": pricing_id, "rate_id": rate_id, "lang": "it"}))
         if not cart.get("cart_id"):
             return None
-        link = _first_dict(await mcp.call_tool(NS + "create_checkout_link",
+        link = _first_dict(await mcp.call_tool(NS + CREATE_CHECKOUT_LINK,
                                                {"cart_id": str(cart["cart_id"])}))
         url = link.get("checkout_url")
         # Only an https link reaches the redirect.

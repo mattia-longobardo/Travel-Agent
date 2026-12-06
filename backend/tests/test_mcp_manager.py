@@ -107,7 +107,7 @@ async def test_health_bypasses_cache():
 
     m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=counting_factory)
     await m.list_tools()
-    assert await m.health() == ["lastminute__search_flights"]
+    assert await m.health() == {"lastminute": 1}
     assert calls["n"] == 2
 
 
@@ -182,8 +182,7 @@ async def test_failed_connect_is_retried_on_next_call():
         yield FakeSession()
 
     m = McpManager({"lastminute": {"url": "https://x"}}, session_factory=factory)
-    with pytest.raises(ConnectionError):
-        await m.list_tools()
+    assert await m.list_tools() == []  # a server down is skipped, never raises
     assert len(await m.list_tools()) == 1
     await m.aclose()
 

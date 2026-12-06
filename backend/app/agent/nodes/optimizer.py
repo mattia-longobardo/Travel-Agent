@@ -39,10 +39,12 @@ def _combine_flight_hotel(dest, f, h) -> dict:
             "flight_summary": f.get("summary", ""),
             "departure_iata": f.get("departure_iata"),
             "image_url": h.get("image_url"), "date_from": date_from, "date_to": date_to,
+            "flight_provider": f.get("provider"), "hotel_provider": h.get("provider"),
+            "hotel_advertiser": h.get("advertiser"),
             # booking link: hotel chain (search_id + hotel id) with the flight deeplink as fallback.
             "_pricing_id": None, "_rate_id": None,
             "_search_id": h.get("search_id"), "_hotel_internal_id": h.get("hotel_internal_id"),
-            "_lm_dest_code": h.get("lm_dest_code"),
+            "_lm_dest_code": h.get("lm_dest_code"), "_hotel_deeplink": h.get("deeplink"),
             "_flight_deeplink": f.get("deeplink")}
 
 
@@ -77,6 +79,7 @@ def _from_package(dest, p) -> dict:
             "flight_summary": p.get("flight_summary", ""),
             "departure_iata": p.get("departure_iata"),
             "image_url": p.get("image_url"), "date_from": p.get("date_from"), "date_to": p.get("date_to"),
+            "flight_provider": p.get("provider"), "hotel_provider": p.get("provider"),
             "_pricing_id": p.get("pricing_id"), "_rate_id": p.get("rate_id"),
             "_search_id": p.get("search_id"), "_hotel_internal_id": p.get("hotel_internal_id"),
             "_lm_dest_code": p.get("lm_dest_code"),
@@ -95,6 +98,7 @@ def _from_flight(dest, f) -> dict:
             "flight_summary": f.get("summary", ""), "airline": f.get("airline"),
             "departure_iata": f.get("departure_iata"),
             "image_url": None, "date_from": f.get("date_from"), "date_to": f.get("date_to"),
+            "flight_provider": f.get("provider"),
             "_pricing_id": None, "_rate_id": None,
             "_search_id": None, "_hotel_internal_id": None, "_lm_dest_code": None,
             "_flight_deeplink": f.get("deeplink")}
@@ -116,9 +120,10 @@ def _from_hotel(dest, h) -> dict:
             "accommodation_kind": h.get("accommodation_kind", "hotel"), "flight_summary": "",
             "departure_iata": None, "image_url": h.get("image_url"),
             "date_from": h.get("date_from"), "date_to": h.get("date_to"),
+            "hotel_provider": h.get("provider"), "hotel_advertiser": h.get("advertiser"),
             "_pricing_id": None, "_rate_id": None,
             "_search_id": h.get("search_id"), "_hotel_internal_id": h.get("hotel_internal_id"),
-            "_lm_dest_code": h.get("lm_dest_code"),
+            "_lm_dest_code": h.get("lm_dest_code"), "_hotel_deeplink": h.get("deeplink"),
             "_flight_deeplink": None}
 
 

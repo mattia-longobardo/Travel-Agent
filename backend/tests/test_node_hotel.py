@@ -1,5 +1,7 @@
 import json, pytest
-from app.agent.nodes.hotel import hotel_node, normalize_hotels
+from app.agent.providers import ProviderRegistry
+from app.agent.nodes.hotel import hotel_node
+from app.agent.providers.lastminute import normalize_hotels
 
 
 def test_normalize_hotels_filters_stars():
@@ -126,7 +128,7 @@ async def test_hotel_node_per_destination_uses_eur_lang():
     mcp = FakeMcp(real)
     state = {"date_from": "2026-08-18", "date_to": "2026-08-25", "adults": 2,
              "min_stars": 4, "destinations": [{"iata": "TFS", "name": "Tenerife"}]}
-    out = await hotel_node(state, mcp=mcp)
+    out = await hotel_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     assert out["hotels"]["TFS"][0]["name"] == "Sea"
     assert out["hotels"]["TFS"][0]["price_per_person"] == 300.0
     assert mcp.calls[0][1]["lang"] == "it" and mcp.calls[0][1]["destination"] == "TFS"
@@ -147,7 +149,7 @@ async def test_hotel_node_applies_requested_accommodation_filter(requested, mcp_
     state = {"date_from": "2026-08-18", "date_to": "2026-08-25", "adults": 2,
              "accommodation_type": requested,
              "destinations": [{"iata": "TFS", "name": "Tenerife"}]}
-    out = await hotel_node(state, mcp=mcp)
+    out = await hotel_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     assert len(mcp.calls) == 1
     assert mcp.calls[0][1]["accommodation_type"] == mcp_filter
     assert out["hotels"]["TFS"][0]["accommodation_kind"] == requested
@@ -161,7 +163,7 @@ async def test_home_results_are_not_removed_by_hotel_star_filter():
     state = {"date_from": "2026-08-18", "date_to": "2026-08-25", "adults": 2,
              "accommodation_type": "home", "min_stars": 4,
              "destinations": [{"iata": "TFS", "name": "Tenerife"}]}
-    out = await hotel_node(state, mcp=mcp)
+    out = await hotel_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     assert [item["name"] for item in out["hotels"]["TFS"]] == ["Villa"]
 
 
@@ -171,7 +173,7 @@ async def test_hotel_node_resolves_area_but_keeps_results_under_city_iata():
     state = {"date_from": "2026-08-18", "date_to": "2026-08-25", "adults": 2,
              "accommodation_type": "hotel", "accommodation_area": "Trastevere",
              "destinations": [{"iata": "ROM", "name": "Roma"}]}
-    out = await hotel_node(state, mcp=mcp)
+    out = await hotel_node(state, ProviderRegistry(mcp, only=("lastminute",)))
 
     resolve_calls = [c for c in mcp.calls if c[0].endswith("resolve_destination_id")]
     search_calls = [c for c in mcp.calls if c[0].endswith("search_only_hotel")]
@@ -189,7 +191,7 @@ async def test_hotel_node_unresolved_area_filters_city_results_using_property_de
     state = {"date_from": "2026-08-18", "date_to": "2026-08-25", "adults": 2,
              "accommodation_type": "home", "accommodation_area": "Trastevere",
              "destinations": [{"iata": "ROM", "name": "Roma"}]}
-    out = await hotel_node(state, mcp=mcp)
+    out = await hotel_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     search = next(c for c in mcp.calls if c[0].endswith("search_only_hotel"))
     assert search[1]["destination"] == "131028"
     assert search[1]["max_results"] == 20
@@ -205,5 +207,5 @@ async def test_hotel_node_never_returns_generic_city_results_for_unmatched_area(
     state = {"date_from": "2026-08-18", "date_to": "2026-08-25", "adults": 2,
              "accommodation_type": "hotel", "accommodation_area": "Trastevere",
              "destinations": [{"iata": "ROM", "name": "Roma"}]}
-    out = await hotel_node(state, mcp=mcp)
+    out = await hotel_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     assert out["hotels"]["ROM"] == []

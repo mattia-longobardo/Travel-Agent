@@ -52,7 +52,7 @@ async def test_miss_then_hit_with_ttl(redis):
     assert first == second == '[{"n": 1}]'
     assert mcp.calls == 1
     assert (snap["search_cache_hits"], snap["search_cache_misses"]) == (1, 1)
-    assert [s["cache"] for s in snap["spans"]] == ["miss", "hit"]
+    assert [s["cache"] for s in snap["spans"] if s["kind"] == "mcp"] == ["miss", "hit"]
     assert 0 < await redis.ttl(cache_key(TOOL, ARGS)) <= 900
 
 

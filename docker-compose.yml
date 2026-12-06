@@ -30,7 +30,8 @@ services:
       BACKEND_URL: http://127.0.0.1:8000
       TZ: ${TZ}
     restart: unless-stopped
-    mem_limit: 512m
+    # Backend + Next.js + the fli and Open-Meteo stdio MCP servers (~250 MB together).
+    mem_limit: 1g
     cpus: "0.5"
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/health').status==200 else 1)\""]

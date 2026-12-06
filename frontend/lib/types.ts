@@ -70,6 +70,35 @@ export interface PackageCardData {
   booking_url?: string | null;
   // Lazy lastminute hotel-detail link target used by the "Vedi hotel" action.
   review_url?: string | null;
+  // Search provider of each part (lastminute, kiwi, fli, trivago) and, for trivago, the site
+  // that sells the stay.
+  flight_provider?: string | null;
+  hotel_provider?: string | null;
+  hotel_advertiser?: string | null;
+  // Extras per destination and dates: Open-Meteo weather and the cheapest OctoTrip car.
+  weather?: CardWeather | null;
+  car_rental?: CardCarRental | null;
+}
+
+export interface CardWeather {
+  // forecast: the trip is within 16 days; last_year: the same dates one year earlier.
+  kind: "forecast" | "last_year";
+  t_max: number;
+  t_min: number;
+  rain_mm: number;
+  rain_days: number;
+}
+
+export interface CardCarRental {
+  // Price of the car for the whole rental (not per person).
+  price_total: number;
+  price_per_day?: number | null;
+  name?: string | null;
+  vendor?: string | null;
+  category?: string | null;
+  url: string;
+  // OctoTrip links carry affiliate attribution: always shown as such.
+  affiliate: boolean;
 }
 
 /**

@@ -57,7 +57,9 @@ def snapshot() -> dict:
             "cached_tokens": acc.get("cached_tokens", 0),
             "search_cache_hits": acc.get("search_cache_hits", 0),
             "search_cache_misses": acc.get("search_cache_misses", 0),
-            "spans": list(acc.get("spans") or []),
+            "spans": list(acc.get("spans") or []) + [
+                {"kind": "provider", "name": name, "ok": not p["calls_failed"], **p}
+                for name, p in sorted((acc.get("providers") or {}).items())],
             "by_model": by_model}
 
 
@@ -78,6 +80,24 @@ def mcp_result(ok: bool, error: str | None = None) -> None:
     else:
         acc["mcp_failed"] = acc.get("mcp_failed", 0) + 1
         acc["mcp_error"] = error
+
+
+def provider_result(provider: str, ok: bool, error: str | None = None) -> None:
+    """Outcome of one call to a provider: per-provider counters and the last error, stored in
+    run_telemetry.spans as one "provider" span per provider at the end of the run."""
+    acc = _acc.get()
+    if acc is None:
+        return
+    p = acc.setdefault("providers", {}).setdefault(provider, {"calls_ok": 0, "calls_failed": 0})
+    p["calls_ok" if ok else "calls_failed"] += 1
+    if error:
+        p["error"] = error
+
+
+def failed_providers() -> list[str]:
+    """Providers that were called in this run and never answered."""
+    acc = _acc.get() or {}
+    return [name for name, p in (acc.get("providers") or {}).items() if p["calls_failed"] and not p["calls_ok"]]
 
 
 def mcp_unavailable() -> str | None:

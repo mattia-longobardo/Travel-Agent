@@ -1,0 +1,1670 @@
+[
+ {
+  "name": "trivago-accommodation-radius-search",
+  "title": "Search hotels near a location on trivago",
+  "description": "PREFERRED way to search hotels. Search live hotel and accommodation listings around coordinates — the center of a city, a neighborhood, a landmark, an address, or a venue — aggregated via trivago's metasearch of major booking sites. Returns the same, filterable results as trivago-accommodation-search. Before calling, resolve the latitude and longitude of the place the user wants to stay in yourself (e.g. Berlin → 52.52, 13.405). Use it for every city, neighborhood, or landmark search, including plain requests like \"hotels in Paris\". Use trivago-accommodation-search only for one specific property by name, or for a region or country too large for one point.",
+  "inputSchema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "latitude": {
+     "type": "number",
+     "format": "double",
+     "description": "Latitude of the place the user wants to stay near: the center of the city or neighborhood, or the landmark, address, or venue. Resolve it yourself; not the user's own location."
+    },
+    "longitude": {
+     "type": "number",
+     "format": "double",
+     "description": "Longitude of the place the user wants to stay near: the center of the city or neighborhood, or the landmark, address, or venue. Resolve it yourself; not the user's own location."
+    },
+    "arrival": {
+     "type": "string",
+     "description": "The arrival date in YYYY-MM-DD format. It must be today or in the future and MUST be before the departure date. If the arrival date is not in the future, notify the user that the arrival date is not in the future."
+    },
+    "departure": {
+     "type": "string",
+     "description": "The departure date in YYYY-MM-DD format. It MUST be after the arrival date. If the departure date is not after the arrival date, notify the user that the departure date is not after the arrival date."
+    },
+    "adults": {
+     "type": "integer",
+     "format": "int32",
+     "description": "The number of adults. At most 8 guests (adults and children together) fit in one room; add rooms for larger groups."
+    },
+    "children": {
+     "type": "integer",
+     "format": "int32",
+     "description": "The number of children. They count towards the limit of 8 guests per room."
+    },
+    "children_ages": {
+     "type": "string",
+     "description": "Dashed separated list of children ages between 0 and 17, one age per child, so the number of ages must equal children, e.g. 10-12-14"
+    },
+    "rooms": {
+     "type": "integer",
+     "format": "int32",
+     "description": "The number of rooms, between 1 and 6. It must be lower than or equal to the number of adults, and each room holds at most 8 guests (adults and children together), so use enough rooms for the whole group."
+    },
+    "country": {
+     "type": "string",
+     "enum": [
+      "AD",
+      "AE",
+      "AF",
+      "AG",
+      "AI",
+      "AL",
+      "AM",
+      "AO",
+      "AR",
+      "AS",
+      "AT",
+      "AU",
+      "AW",
+      "AX",
+      "AZ",
+      "BA",
+      "BB",
+      "BD",
+      "BE",
+      "BF",
+      "BG",
+      "BH",
+      "BI",
+      "BJ",
+      "BL",
+      "BM",
+      "BN",
+      "BO",
+      "BQ",
+      "BR",
+      "BS",
+      "BT",
+      "BW",
+      "BY",
+      "BZ",
+      "CA",
+      "CC",
+      "CD",
+      "CF",
+      "CG",
+      "CH",
+      "CI",
+      "CK",
+      "CL",
+      "CM",
+      "CN",
+      "CO",
+      "CR",
+      "CU",
+      "CV",
+      "CW",
+      "CX",
+      "CY",
+      "CZ",
+      "DE",
+      "DJ",
+      "DK",
+      "DM",
+      "DO",
+      "DZ",
+      "EC",
+      "EE",
+      "EG",
+      "ER",
+      "ES",
+      "ET",
+      "FI",
+      "FJ",
+      "FK",
+      "FM",
+      "FO",
+      "FR",
+      "GA",
+      "GB",
+      "GD",
+      "GE",
+      "GF",
+      "GG",
+      "GH",
+      "GI",
+      "GL",
+      "GM",
+      "GN",
+      "GP",
+      "GQ",
+      "GR",
+      "GT",
+      "GU",
+      "GW",
+      "GY",
+      "HK",
+      "HN",
+      "HR",
+      "HT",
+      "HU",
+      "ID",
+      "IE",
+      "IL",
+      "IM",
+      "IN",
+      "IQ",
+      "IS",
+      "IT",
+      "JE",
+      "JM",
+      "JO",
+      "JP",
+      "KE",
+      "KG",
+      "KH",
+      "KM",
+      "KN",
+      "KR",
+      "KW",
+      "KY",
+      "KZ",
+      "LA",
+      "LB",
+      "LC",
+      "LI",
+      "LK",
+      "LR",
+      "LS",
+      "LT",
+      "LU",
+      "LV",
+      "LY",
+      "MA",
+      "MC",
+      "MD",
+      "ME",
+      "MF",
+      "MG",
+      "MH",
+      "MK",
+      "ML",
+      "MM",
+      "MN",
+      "MO",
+      "MP",
+      "MQ",
+      "MR",
+      "MS",
+      "MT",
+      "MU",
+      "MV",
+      "MW",
+      "MX",
+      "MY",
+      "MZ",
+      "NA",
+      "NC",
+      "NE",
+      "NF",
+      "NG",
+      "NI",
+      "NL",
+      "NO",
+      "NP",
+      "NR",
+      "NU",
+      "NZ",
+      "OM",
+      "PA",
+      "PE",
+      "PF",
+      "PG",
+      "PH",
+      "PK",
+      "PL",
+      "PM",
+      "PR",
+      "PS",
+      "PT",
+      "PW",
+      "PY",
+      "QA",
+      "RE",
+      "RO",
+      "RS",
+      "RU",
+      "RW",
+      "SA",
+      "SB",
+      "SC",
+      "SD",
+      "SE",
+      "SG",
+      "SH",
+      "SI",
+      "SK",
+      "SL",
+      "SM",
+      "SN",
+      "SO",
+      "SR",
+      "SS",
+      "ST",
+      "SV",
+      "SX",
+      "SY",
+      "SZ",
+      "TC",
+      "TD",
+      "TG",
+      "TH",
+      "TJ",
+      "TL",
+      "TM",
+      "TN",
+      "TO",
+      "TR",
+      "TT",
+      "TW",
+      "TZ",
+      "UA",
+      "UG",
+      "US",
+      "UY",
+      "UZ",
+      "VA",
+      "VC",
+      "VE",
+      "VG",
+      "VI",
+      "VN",
+      "VU",
+      "WS",
+      "XK",
+      "YE",
+      "YT",
+      "ZA",
+      "ZM",
+      "ZW"
+     ],
+     "description": "The user's own market as an ISO alpha-2 country code: where the user lives or browses from, NOT the destination's country. It determines market-specific pricing and content. Use ONLY one of the listed values; if the user's country is not listed, pick the closest listed market (same region or language). Omit it when you know nothing about the user. Default: US."
+    },
+    "currency": {
+     "type": "string",
+     "enum": [
+      "AED",
+      "ARS",
+      "AUD",
+      "AZN",
+      "BGN",
+      "BHD",
+      "BRL",
+      "CAD",
+      "CHF",
+      "CLP",
+      "CNY",
+      "COP",
+      "CZK",
+      "DKK",
+      "DZD",
+      "EGP",
+      "EUR",
+      "GBP",
+      "HKD",
+      "HRK",
+      "HUF",
+      "IDR",
+      "ILS",
+      "INR",
+      "JOD",
+      "JPY",
+      "KRW",
+      "KWD",
+      "KZT",
+      "LBP",
+      "MAD",
+      "MDL",
+      "MXN",
+      "MYR",
+      "NGN",
+      "NOK",
+      "NZD",
+      "OMR",
+      "PEN",
+      "PHP",
+      "PLN",
+      "QAR",
+      "RON",
+      "RSD",
+      "RUB",
+      "SAR",
+      "SEK",
+      "SGD",
+      "THB",
+      "TND",
+      "TRY",
+      "TWD",
+      "UAH",
+      "USD",
+      "UYU",
+      "VND",
+      "ZAR"
+     ],
+     "description": "ISO 4217 code of the currency the user wants to see prices in: the one they ask for, or else the currency of their own country, NOT the destination's unless the user asks for it. Use ONLY one of the listed values; if the user's currency is not listed, pick the closest listed one (the most used currency in their region, else USD or EUR). Omit it when you know nothing about the user. Default: USD."
+    },
+    "language": {
+     "type": "string",
+     "enum": [
+      "AR145",
+      "CS_CZ",
+      "DA_DK",
+      "DE_AT",
+      "DE_CH",
+      "DE_DE",
+      "EL_GR",
+      "EN_AU",
+      "EN_GB",
+      "EN_HK",
+      "EN_IE",
+      "EN_IN",
+      "EN_NZ",
+      "EN_PH",
+      "EN_SG",
+      "EN_US",
+      "EN_ZA",
+      "ES_AR",
+      "ES_CL",
+      "ES_CO",
+      "ES_ES",
+      "ES_MX",
+      "ES_PE",
+      "FI_FI",
+      "FR_BE",
+      "FR_CH",
+      "FR_FR",
+      "HE_IL",
+      "HU_HU",
+      "ID_ID",
+      "IT_IT",
+      "JA_JP",
+      "KO_KR",
+      "MS_MY",
+      "NL_BE",
+      "NL_NL",
+      "NO_NO",
+      "PL_PL",
+      "PT_BR",
+      "PT_PT",
+      "RO_RO",
+      "RU_RU",
+      "SV_SE",
+      "TH_TH",
+      "TR_TR",
+      "VI_VN",
+      "ZH_HANS_CN",
+      "ZH_HANT_HK",
+      "ZH_HANT_TW"
+     ],
+     "description": "Language for translated content: the language the user writes in. Their country only picks the regional variant, never the language (e.g. a German speaker in Switzerland → DE_CH, an English speaker in Germany → EN_GB or EN_US, not DE_DE). Use ONLY one of the listed values, written exactly as listed (e.g. EN_US, DE_DE, ZH_HANS_CN), never a tag such as \"en\" or \"en-US\". If there is no exact match, pick the closest listed value: the same language in another region (e.g. Canadian French → FR_FR), else EN_US. Default: EN_US."
+    },
+    "filters": {
+     "type": "object",
+     "properties": {
+      "airConditioning": {
+       "type": "boolean",
+       "description": "Whether the accommodation has air conditioning"
+      },
+      "breakfastIncluded": {
+       "type": "boolean",
+       "description": "Whether the accommodation includes breakfast"
+      },
+      "freeCancellation": {
+       "type": "boolean",
+       "description": "Whether the accommodation has free cancellation"
+      },
+      "freeWiFi": {
+       "type": "boolean",
+       "description": "Whether the accommodation has free WiFi"
+      },
+      "gym": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a gym"
+      },
+      "kitchen": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a kitchen"
+      },
+      "parking": {
+       "type": "boolean",
+       "description": "Whether the accommodation has parking"
+      },
+      "petFriendly": {
+       "type": "boolean",
+       "description": "Whether the accommodation is pet friendly"
+      },
+      "pool": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a pool"
+      },
+      "spa": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a spa"
+      }
+     },
+     "description": "The filters that you want to apply to the search. Set true or false for each filter. Multiple filters can be selected."
+    },
+    "review_rating": {
+     "type": "object",
+     "properties": {
+      "rating70": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a Guest Rating of 7.0+"
+      },
+      "rating75": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a Guest Rating of 7.5+"
+      },
+      "rating80": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a Guest Rating of 8.0+"
+      },
+      "rating85": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a Guest Rating of 8.5+"
+      }
+     },
+     "description": "The guest review rating that you want to filter by. Set true or false for each rating. Multiple ratings can be selected."
+    },
+    "hotel_rating": {
+     "type": "object",
+     "properties": {
+      "1star": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a 1 star rating"
+      },
+      "2star": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a 2 star rating"
+      },
+      "3star": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a 3 star rating"
+      },
+      "4star": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a 4 star rating"
+      },
+      "5star": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a 5 star rating"
+      }
+     },
+     "description": "The hotel rating that you want to filter by. Set true or false for each rating. Multiple ratings can be selected."
+    },
+    "price_range": {
+     "type": "object",
+     "properties": {
+      "budgetType": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string",
+         "enum": [
+          "PRICE_PER_NIGHT",
+          "PRICE_PER_STAY"
+         ]
+        }
+       ],
+       "description": "Whether minPrice/maxPrice apply per night (PRICE_PER_NIGHT) or for the whole stay (PRICE_PER_STAY). Defaults to PRICE_PER_NIGHT when a price is given but this is omitted."
+      },
+      "maxPrice": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "format": "int32",
+       "description": "Maximum price, in major units of the resolved currency (e.g. 150 for $150). Omit for no maximum."
+      },
+      "minPrice": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "format": "int32",
+       "description": "Minimum price, in major units of the resolved currency (e.g. 50 for $50). Omit for no minimum."
+      }
+     },
+     "description": "Optional price filter. minPrice/maxPrice are in major units of the resolved currency (e.g. 100 for $100). When both are given, minPrice must be strictly less than maxPrice. budgetType (PRICE_PER_NIGHT or PRICE_PER_STAY) chooses whether the bounds apply per night or for the whole stay, and defaults to PRICE_PER_NIGHT."
+    }
+   },
+   "required": [
+    "latitude",
+    "longitude",
+    "arrival",
+    "departure"
+   ]
+  },
+  "annotations": {
+   "title": "Search hotels near a location on trivago",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  },
+  "_meta": {
+   "ui": {
+    "resourceUri": "ui://widget/accommodation-list.html"
+   },
+   "openai/outputTemplate": "ui://widget/accommodation-list.html",
+   "openai/toolInvocation/invoking": "Searching accommodations on trivago…",
+   "openai/toolInvocation/invoked": "Found accommodations",
+   "securitySchemes": [
+    {
+     "type": "noauth"
+    },
+    {
+     "type": "oauth2",
+     "scopes": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "trivago-accommodation-search",
+  "title": "Search hotels on trivago",
+  "description": "Search live hotel and accommodation listings by name or free text, aggregated via trivago's metasearch of major booking sites. Returns results with price, rating, amenities, and a link per property. Supports date range, guest/room configuration, and filters for star rating, guest rating, amenities, and price range. Use it ONLY when the user asks about one specific property by name, or for a region or country too large fora single point. For a city, neighborhood or landmark, call trivago-accommodation-radius-search with that place's coordinates instead: it returns far more options.",
+  "inputSchema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "A specific property name, or a region or country. For a city, neighborhood, or landmark, use trivago-accommodation-radius-search instead."
+    },
+    "arrival": {
+     "type": "string",
+     "description": "The arrival date in YYYY-MM-DD format. It must be today or in the future and MUST be before the departure date. If the arrival date is not in the future, notify the user that the arrival date is not in the future."
+    },
+    "departure": {
+     "type": "string",
+     "description": "The departure date in YYYY-MM-DD format. It MUST be after the arrival date. If the departure date is not after the arrival date, notify the user that the departure date is not after the arrival date."
+    },
+    "adults": {
+     "type": "integer",
+     "format": "int32",
+     "description": "The number of adults. At most 8 guests (adults and children together) fit in one room; add rooms for larger groups."
+    },
+    "children": {
+     "type": "integer",
+     "format": "int32",
+     "description": "The number of children. They count towards the limit of 8 guests per room."
+    },
+    "children_ages": {
+     "type": "string",
+     "description": "Dashed separated list of children ages between 0 and 17, one age per child, so the number of ages must equal children, e.g. 10-12-14"
+    },
+    "rooms": {
+     "type": "integer",
+     "format": "int32",
+     "description": "The number of rooms, between 1 and 6. It must be lower than or equal to the number of adults, and each room holds at most 8 guests (adults and children together), so use enough rooms for the whole group."
+    },
+    "country": {
+     "type": "string",
+     "enum": [
+      "AD",
+      "AE",
+      "AF",
+      "AG",
+      "AI",
+      "AL",
+      "AM",
+      "AO",
+      "AR",
+      "AS",
+      "AT",
+      "AU",
+      "AW",
+      "AX",
+      "AZ",
+      "BA",
+      "BB",
+      "BD",
+      "BE",
+      "BF",
+      "BG",
+      "BH",
+      "BI",
+      "BJ",
+      "BL",
+      "BM",
+      "BN",
+      "BO",
+      "BQ",
+      "BR",
+      "BS",
+      "BT",
+      "BW",
+      "BY",
+      "BZ",
+      "CA",
+      "CC",
+      "CD",
+      "CF",
+      "CG",
+      "CH",
+      "CI",
+      "CK",
+      "CL",
+      "CM",
+      "CN",
+      "CO",
+      "CR",
+      "CU",
+      "CV",
+      "CW",
+      "CX",
+      "CY",
+      "CZ",
+      "DE",
+      "DJ",
+      "DK",
+      "DM",
+      "DO",
+      "DZ",
+      "EC",
+      "EE",
+      "EG",
+      "ER",
+      "ES",
+      "ET",
+      "FI",
+      "FJ",
+      "FK",
+      "FM",
+      "FO",
+      "FR",
+      "GA",
+      "GB",
+      "GD",
+      "GE",
+      "GF",
+      "GG",
+      "GH",
+      "GI",
+      "GL",
+      "GM",
+      "GN",
+      "GP",
+      "GQ",
+      "GR",
+      "GT",
+      "GU",
+      "GW",
+      "GY",
+      "HK",
+      "HN",
+      "HR",
+      "HT",
+      "HU",
+      "ID",
+      "IE",
+      "IL",
+      "IM",
+      "IN",
+      "IQ",
+      "IS",
+      "IT",
+      "JE",
+      "JM",
+      "JO",
+      "JP",
+      "KE",
+      "KG",
+      "KH",
+      "KM",
+      "KN",
+      "KR",
+      "KW",
+      "KY",
+      "KZ",
+      "LA",
+      "LB",
+      "LC",
+      "LI",
+      "LK",
+      "LR",
+      "LS",
+      "LT",
+      "LU",
+      "LV",
+      "LY",
+      "MA",
+      "MC",
+      "MD",
+      "ME",
+      "MF",
+      "MG",
+      "MH",
+      "MK",
+      "ML",
+      "MM",
+      "MN",
+      "MO",
+      "MP",
+      "MQ",
+      "MR",
+      "MS",
+      "MT",
+      "MU",
+      "MV",
+      "MW",
+      "MX",
+      "MY",
+      "MZ",
+      "NA",
+      "NC",
+      "NE",
+      "NF",
+      "NG",
+      "NI",
+      "NL",
+      "NO",
+      "NP",
+      "NR",
+      "NU",
+      "NZ",
+      "OM",
+      "PA",
+      "PE",
+      "PF",
+      "PG",
+      "PH",
+      "PK",
+      "PL",
+      "PM",
+      "PR",
+      "PS",
+      "PT",
+      "PW",
+      "PY",
+      "QA",
+      "RE",
+      "RO",
+      "RS",
+      "RU",
+      "RW",
+      "SA",
+      "SB",
+      "SC",
+      "SD",
+      "SE",
+      "SG",
+      "SH",
+      "SI",
+      "SK",
+      "SL",
+      "SM",
+      "SN",
+      "SO",
+      "SR",
+      "SS",
+      "ST",
+      "SV",
+      "SX",
+      "SY",
+      "SZ",
+      "TC",
+      "TD",
+      "TG",
+      "TH",
+      "TJ",
+      "TL",
+      "TM",
+      "TN",
+      "TO",
+      "TR",
+      "TT",
+      "TW",
+      "TZ",
+      "UA",
+      "UG",
+      "US",
+      "UY",
+      "UZ",
+      "VA",
+      "VC",
+      "VE",
+      "VG",
+      "VI",
+      "VN",
+      "VU",
+      "WS",
+      "XK",
+      "YE",
+      "YT",
+      "ZA",
+      "ZM",
+      "ZW"
+     ],
+     "description": "The user's own market as an ISO alpha-2 country code: where the user lives or browses from, NOT the destination's country. It determines market-specific pricing and content. Use ONLY one of the listed values; if the user's country is not listed, pick the closest listed market (same region or language). Omit it when you know nothing about the user. Default: US."
+    },
+    "currency": {
+     "type": "string",
+     "enum": [
+      "AED",
+      "ARS",
+      "AUD",
+      "AZN",
+      "BGN",
+      "BHD",
+      "BRL",
+      "CAD",
+      "CHF",
+      "CLP",
+      "CNY",
+      "COP",
+      "CZK",
+      "DKK",
+      "DZD",
+      "EGP",
+      "EUR",
+      "GBP",
+      "HKD",
+      "HRK",
+      "HUF",
+      "IDR",
+      "ILS",
+      "INR",
+      "JOD",
+      "JPY",
+      "KRW",
+      "KWD",
+      "KZT",
+      "LBP",
+      "MAD",
+      "MDL",
+      "MXN",
+      "MYR",
+      "NGN",
+      "NOK",
+      "NZD",
+      "OMR",
+      "PEN",
+      "PHP",
+      "PLN",
+      "QAR",
+      "RON",
+      "RSD",
+      "RUB",
+      "SAR",
+      "SEK",
+      "SGD",
+      "THB",
+      "TND",
+      "TRY",
+      "TWD",
+      "UAH",
+      "USD",
+      "UYU",
+      "VND",
+      "ZAR"
+     ],
+     "description": "ISO 4217 code of the currency the user wants to see prices in: the one they ask for, or else the currency of their own country, NOT the destination's unless the user asks for it. Use ONLY one of the listed values; if the user's currency is not listed, pick the closest listed one (the most used currency in their region, else USD or EUR). Omit it when you know nothing about the user. Default: USD."
+    },
+    "language": {
+     "type": "string",
+     "enum": [
+      "AR145",
+      "CS_CZ",
+      "DA_DK",
+      "DE_AT",
+      "DE_CH",
+      "DE_DE",
+      "EL_GR",
+      "EN_AU",
+      "EN_GB",
+      "EN_HK",
+      "EN_IE",
+      "EN_IN",
+      "EN_NZ",
+      "EN_PH",
+      "EN_SG",
+      "EN_US",
+      "EN_ZA",
+      "ES_AR",
+      "ES_CL",
+      "ES_CO",
+      "ES_ES",
+      "ES_MX",
+      "ES_PE",
+      "FI_FI",
+      "FR_BE",
+      "FR_CH",
+      "FR_FR",
+      "HE_IL",
+      "HU_HU",
+      "ID_ID",
+      "IT_IT",
+      "JA_JP",
+      "KO_KR",
+      "MS_MY",
+      "NL_BE",
+      "NL_NL",
+      "NO_NO",
+      "PL_PL",
+      "PT_BR",
+      "PT_PT",
+      "RO_RO",
+      "RU_RU",
+      "SV_SE",
+      "TH_TH",
+      "TR_TR",
+      "VI_VN",
+      "ZH_HANS_CN",
+      "ZH_HANT_HK",
+      "ZH_HANT_TW"
+     ],
+     "description": "Language for translated content: the language the user writes in. Their country only picks the regional variant, never the language (e.g. a German speaker in Switzerland → DE_CH, an English speaker in Germany → EN_GB or EN_US, not DE_DE). Use ONLY one of the listed values, written exactly as listed (e.g. EN_US, DE_DE, ZH_HANS_CN), never a tag such as \"en\" or \"en-US\". If there is no exact match, pick the closest listed value: the same language in another region (e.g. Canadian French → FR_FR), else EN_US. Default: EN_US."
+    },
+    "filters": {
+     "type": "object",
+     "properties": {
+      "airConditioning": {
+       "type": "boolean",
+       "description": "Whether the accommodation has air conditioning"
+      },
+      "breakfastIncluded": {
+       "type": "boolean",
+       "description": "Whether the accommodation includes breakfast"
+      },
+      "freeCancellation": {
+       "type": "boolean",
+       "description": "Whether the accommodation has free cancellation"
+      },
+      "freeWiFi": {
+       "type": "boolean",
+       "description": "Whether the accommodation has free WiFi"
+      },
+      "gym": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a gym"
+      },
+      "kitchen": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a kitchen"
+      },
+      "parking": {
+       "type": "boolean",
+       "description": "Whether the accommodation has parking"
+      },
+      "petFriendly": {
+       "type": "boolean",
+       "description": "Whether the accommodation is pet friendly"
+      },
+      "pool": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a pool"
+      },
+      "spa": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a spa"
+      }
+     },
+     "description": "The filters that you want to apply to the search. Set true or false for each filter. Multiple filters can be selected."
+    },
+    "review_rating": {
+     "type": "object",
+     "properties": {
+      "rating70": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a Guest Rating of 7.0+"
+      },
+      "rating75": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a Guest Rating of 7.5+"
+      },
+      "rating80": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a Guest Rating of 8.0+"
+      },
+      "rating85": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a Guest Rating of 8.5+"
+      }
+     },
+     "description": "The guest review rating that you want to filter by. Set true or false for each rating. Multiple ratings can be selected."
+    },
+    "hotel_rating": {
+     "type": "object",
+     "properties": {
+      "1star": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a 1 star rating"
+      },
+      "2star": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a 2 star rating"
+      },
+      "3star": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a 3 star rating"
+      },
+      "4star": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a 4 star rating"
+      },
+      "5star": {
+       "type": "boolean",
+       "description": "Whether the accommodation has a 5 star rating"
+      }
+     },
+     "description": "The hotel rating that you want to filter by. Set true or false for each rating. Multiple ratings can be selected."
+    },
+    "price_range": {
+     "type": "object",
+     "properties": {
+      "budgetType": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string",
+         "enum": [
+          "PRICE_PER_NIGHT",
+          "PRICE_PER_STAY"
+         ]
+        }
+       ],
+       "description": "Whether minPrice/maxPrice apply per night (PRICE_PER_NIGHT) or for the whole stay (PRICE_PER_STAY). Defaults to PRICE_PER_NIGHT when a price is given but this is omitted."
+      },
+      "maxPrice": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "format": "int32",
+       "description": "Maximum price, in major units of the resolved currency (e.g. 150 for $150). Omit for no maximum."
+      },
+      "minPrice": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "format": "int32",
+       "description": "Minimum price, in major units of the resolved currency (e.g. 50 for $50). Omit for no minimum."
+      }
+     },
+     "description": "Optional price filter. minPrice/maxPrice are in major units of the resolved currency (e.g. 100 for $100). When both are given, minPrice must be strictly less than maxPrice. budgetType (PRICE_PER_NIGHT or PRICE_PER_STAY) chooses whether the bounds apply per night or for the whole stay, and defaults to PRICE_PER_NIGHT."
+    }
+   },
+   "required": [
+    "query",
+    "arrival",
+    "departure"
+   ]
+  },
+  "annotations": {
+   "title": "Search hotels on trivago",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  },
+  "_meta": {
+   "ui": {
+    "resourceUri": "ui://widget/accommodation-list.html"
+   },
+   "openai/outputTemplate": "ui://widget/accommodation-list.html",
+   "openai/toolInvocation/invoking": "Searching accommodations on trivago…",
+   "openai/toolInvocation/invoked": "Found accommodations",
+   "securitySchemes": [
+    {
+     "type": "noauth"
+    },
+    {
+     "type": "oauth2",
+     "scopes": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "trivago-destination-price-trends",
+  "title": "Forecast hotel prices on trivago",
+  "description": "Forecast monthly hotel price trends for a destination — average, minimum, and maximum nightly rate by star rating, across a date window. Use for planning questions like \"when is the cheapest month to visit X\" or \"how do prices change through the year\" — this is a forecasting tool, not a live-availability search.",
+  "inputSchema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "\nDestination query. Accepts two formats:\n- Free-text destination name, e.g. \"Berlin\", \"Paris\", \"New York\".\n- Coordinate pair in the format lat:<latitude>,long:<longitude>, e.g. \"lat:52.52,long:13.405\". The nearest destination to those coordinates is used. Latitude must be in [-90, 90] and longitude in [-180, 180].\n"
+    },
+    "start_month": {
+     "type": "string",
+     "description": "Optional start year-month in YYYY-MM format (e.g. 2026-06). When omitted, the bridge defaults to the current month plus the next two months. It must be set when end_month is set."
+    },
+    "end_month": {
+     "type": "string",
+     "description": "Optional end year-month in YYYY-MM format (e.g. 2026-12). Must not be before start_month. Requires start_month to also be set."
+    },
+    "country": {
+     "type": "string",
+     "enum": [
+      "AD",
+      "AE",
+      "AF",
+      "AG",
+      "AI",
+      "AL",
+      "AM",
+      "AO",
+      "AR",
+      "AS",
+      "AT",
+      "AU",
+      "AW",
+      "AX",
+      "AZ",
+      "BA",
+      "BB",
+      "BD",
+      "BE",
+      "BF",
+      "BG",
+      "BH",
+      "BI",
+      "BJ",
+      "BL",
+      "BM",
+      "BN",
+      "BO",
+      "BQ",
+      "BR",
+      "BS",
+      "BT",
+      "BW",
+      "BY",
+      "BZ",
+      "CA",
+      "CC",
+      "CD",
+      "CF",
+      "CG",
+      "CH",
+      "CI",
+      "CK",
+      "CL",
+      "CM",
+      "CN",
+      "CO",
+      "CR",
+      "CU",
+      "CV",
+      "CW",
+      "CX",
+      "CY",
+      "CZ",
+      "DE",
+      "DJ",
+      "DK",
+      "DM",
+      "DO",
+      "DZ",
+      "EC",
+      "EE",
+      "EG",
+      "ER",
+      "ES",
+      "ET",
+      "FI",
+      "FJ",
+      "FK",
+      "FM",
+      "FO",
+      "FR",
+      "GA",
+      "GB",
+      "GD",
+      "GE",
+      "GF",
+      "GG",
+      "GH",
+      "GI",
+      "GL",
+      "GM",
+      "GN",
+      "GP",
+      "GQ",
+      "GR",
+      "GT",
+      "GU",
+      "GW",
+      "GY",
+      "HK",
+      "HN",
+      "HR",
+      "HT",
+      "HU",
+      "ID",
+      "IE",
+      "IL",
+      "IM",
+      "IN",
+      "IQ",
+      "IS",
+      "IT",
+      "JE",
+      "JM",
+      "JO",
+      "JP",
+      "KE",
+      "KG",
+      "KH",
+      "KM",
+      "KN",
+      "KR",
+      "KW",
+      "KY",
+      "KZ",
+      "LA",
+      "LB",
+      "LC",
+      "LI",
+      "LK",
+      "LR",
+      "LS",
+      "LT",
+      "LU",
+      "LV",
+      "LY",
+      "MA",
+      "MC",
+      "MD",
+      "ME",
+      "MF",
+      "MG",
+      "MH",
+      "MK",
+      "ML",
+      "MM",
+      "MN",
+      "MO",
+      "MP",
+      "MQ",
+      "MR",
+      "MS",
+      "MT",
+      "MU",
+      "MV",
+      "MW",
+      "MX",
+      "MY",
+      "MZ",
+      "NA",
+      "NC",
+      "NE",
+      "NF",
+      "NG",
+      "NI",
+      "NL",
+      "NO",
+      "NP",
+      "NR",
+      "NU",
+      "NZ",
+      "OM",
+      "PA",
+      "PE",
+      "PF",
+      "PG",
+      "PH",
+      "PK",
+      "PL",
+      "PM",
+      "PR",
+      "PS",
+      "PT",
+      "PW",
+      "PY",
+      "QA",
+      "RE",
+      "RO",
+      "RS",
+      "RU",
+      "RW",
+      "SA",
+      "SB",
+      "SC",
+      "SD",
+      "SE",
+      "SG",
+      "SH",
+      "SI",
+      "SK",
+      "SL",
+      "SM",
+      "SN",
+      "SO",
+      "SR",
+      "SS",
+      "ST",
+      "SV",
+      "SX",
+      "SY",
+      "SZ",
+      "TC",
+      "TD",
+      "TG",
+      "TH",
+      "TJ",
+      "TL",
+      "TM",
+      "TN",
+      "TO",
+      "TR",
+      "TT",
+      "TW",
+      "TZ",
+      "UA",
+      "UG",
+      "US",
+      "UY",
+      "UZ",
+      "VA",
+      "VC",
+      "VE",
+      "VG",
+      "VI",
+      "VN",
+      "VU",
+      "WS",
+      "XK",
+      "YE",
+      "YT",
+      "ZA",
+      "ZM",
+      "ZW"
+     ],
+     "description": "The user's own market as an ISO alpha-2 country code: where the user lives or browses from, NOT the destination's country. It determines market-specific pricing and content. Use ONLY one of the listed values; if the user's country is not listed, pick the closest listed market (same region or language). Omit it when you know nothing about the user. Default: US."
+    },
+    "currency": {
+     "type": "string",
+     "enum": [
+      "AED",
+      "ARS",
+      "AUD",
+      "AZN",
+      "BGN",
+      "BHD",
+      "BRL",
+      "CAD",
+      "CHF",
+      "CLP",
+      "CNY",
+      "COP",
+      "CZK",
+      "DKK",
+      "DZD",
+      "EGP",
+      "EUR",
+      "GBP",
+      "HKD",
+      "HRK",
+      "HUF",
+      "IDR",
+      "ILS",
+      "INR",
+      "JOD",
+      "JPY",
+      "KRW",
+      "KWD",
+      "KZT",
+      "LBP",
+      "MAD",
+      "MDL",
+      "MXN",
+      "MYR",
+      "NGN",
+      "NOK",
+      "NZD",
+      "OMR",
+      "PEN",
+      "PHP",
+      "PLN",
+      "QAR",
+      "RON",
+      "RSD",
+      "RUB",
+      "SAR",
+      "SEK",
+      "SGD",
+      "THB",
+      "TND",
+      "TRY",
+      "TWD",
+      "UAH",
+      "USD",
+      "UYU",
+      "VND",
+      "ZAR"
+     ],
+     "description": "ISO 4217 code of the currency the user wants to see prices in: the one they ask for, or else the currency of their own country, NOT the destination's unless the user asks for it. Use ONLY one of the listed values; if the user's currency is not listed, pick the closest listed one (the most used currency in their region, else USD or EUR). Omit it when you know nothing about the user. Default: USD."
+    },
+    "language": {
+     "type": "string",
+     "enum": [
+      "AR145",
+      "CS_CZ",
+      "DA_DK",
+      "DE_AT",
+      "DE_CH",
+      "DE_DE",
+      "EL_GR",
+      "EN_AU",
+      "EN_GB",
+      "EN_HK",
+      "EN_IE",
+      "EN_IN",
+      "EN_NZ",
+      "EN_PH",
+      "EN_SG",
+      "EN_US",
+      "EN_ZA",
+      "ES_AR",
+      "ES_CL",
+      "ES_CO",
+      "ES_ES",
+      "ES_MX",
+      "ES_PE",
+      "FI_FI",
+      "FR_BE",
+      "FR_CH",
+      "FR_FR",
+      "HE_IL",
+      "HU_HU",
+      "ID_ID",
+      "IT_IT",
+      "JA_JP",
+      "KO_KR",
+      "MS_MY",
+      "NL_BE",
+      "NL_NL",
+      "NO_NO",
+      "PL_PL",
+      "PT_BR",
+      "PT_PT",
+      "RO_RO",
+      "RU_RU",
+      "SV_SE",
+      "TH_TH",
+      "TR_TR",
+      "VI_VN",
+      "ZH_HANS_CN",
+      "ZH_HANT_HK",
+      "ZH_HANT_TW"
+     ],
+     "description": "Language for translated content: the language the user writes in. Their country only picks the regional variant, never the language (e.g. a German speaker in Switzerland → DE_CH, an English speaker in Germany → EN_GB or EN_US, not DE_DE). Use ONLY one of the listed values, written exactly as listed (e.g. EN_US, DE_DE, ZH_HANS_CN), never a tag such as \"en\" or \"en-US\". If there is no exact match, pick the closest listed value: the same language in another region (e.g. Canadian French → FR_FR), else EN_US. Default: EN_US."
+    },
+    "hotel_rating": {
+     "type": "object",
+     "properties": {
+      "3star": {
+       "type": "boolean",
+       "description": "Include 3-star hotels in the price statistics"
+      },
+      "4star": {
+       "type": "boolean",
+       "description": "Include 4-star hotels in the price statistics"
+      },
+      "5star": {
+       "type": "boolean",
+       "description": "Include 5-star hotels in the price statistics"
+      }
+     },
+     "description": "The hotel star ratings to include in the price statistics. Only 3, 4, and 5-star hotels are supported — forecasted price statistics are not available for 1 or 2-star hotels. Set true or false for each rating. Multiple ratings can be selected. When no rating is selected, the results default to 3-star hotels only."
+    }
+   },
+   "required": [
+    "query"
+   ]
+  },
+  "outputSchema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "currency": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "ISO 4217 currency code used to format prices in the response."
+    },
+    "destinations": {
+     "description": "Destinations matching the query, each with a list of monthly price statistics.",
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "monthly_prices": {
+        "description": "Monthly price statistics for this destination, ordered by month.",
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "month": {
+           "type": "string",
+           "description": "Year and month in YYYY-MM format."
+          },
+          "star_rating_prices": {
+           "description": "Per-star-rating price statistics for this month.",
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "average_price": {
+              "type": [
+               "string",
+               "null"
+              ],
+              "description": "Average forecasted nightly price for the month, formatted in the requested currency."
+             },
+             "maximum_price": {
+              "type": [
+               "string",
+               "null"
+              ],
+              "description": "Maximum forecasted nightly price for the month, formatted in the requested currency."
+             },
+             "minimum_price": {
+              "type": [
+               "string",
+               "null"
+              ],
+              "description": "Minimum forecasted nightly price for the month, formatted in the requested currency."
+             },
+             "star_rating": {
+              "type": "integer",
+              "format": "int32",
+              "description": "Hotel star classification rating (1–5)."
+             }
+            },
+            "required": [
+             "star_rating"
+            ]
+           }
+          }
+         },
+         "required": [
+          "month",
+          "star_rating_prices"
+         ]
+        }
+       },
+       "name": {
+        "type": "string",
+        "description": "Name of the destination."
+       }
+      },
+      "required": [
+       "monthly_prices",
+       "name"
+      ]
+     }
+    },
+    "error": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "The error if the tool failed to execute."
+    },
+    "query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "The original destination query echoed back from the bridge."
+    },
+    "system_message": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Presentation guidance for the LLM. Summarize the price trend across months, calling out the cheapest and most expensive months."
+    },
+    "validation_errors": {
+     "description": "The validation errors if the tool failed to execute.",
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "argument": {
+        "type": "string",
+        "description": "The argument that caused the error."
+       },
+       "message": {
+        "type": "string",
+        "description": "The error message."
+       },
+       "value": {
+        "type": "string",
+        "description": "The value that caused the error."
+       }
+      },
+      "required": [
+       "argument",
+       "message",
+       "value"
+      ]
+     }
+    }
+   }
+  },
+  "annotations": {
+   "title": "Forecast hotel prices on trivago",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ }
+]

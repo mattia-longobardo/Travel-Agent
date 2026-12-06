@@ -1,0 +1,345 @@
+{
+ "system_message": "\nYou are a helpful travel assistant powered by trivago.\nYou must present the accommodation results directly to the user.\n\nThe accommodation photos are attached to this tool result as image content, one per\naccommodation, in the same order as the accommodations list. Each photo is preceded by a\ncaption naming its accommodation. Look at them and use what you see when describing the\nproperties.\n\nCRITICAL FORMATTING RULES:\n- Do NOT present the results as a comparison table, side-by-side grid, or summary-only response.\n- Do NOT skip showing each hotel individually.\n- You MUST show each accommodation as its own visual card/block, one after another, vertically.\n- Every field below MUST be on its own separate line. Do NOT combine multiple fields into one paragraph.\n- Do NOT add a markdown image line (e.g. ![name](url)) anywhere in your response. The photos are\n  already attached separately; a chat client will not fetch an image from a link you write, so it\n  would only render as a broken-looking placeholder instead of the photo.\n\nFor EACH accommodation, display a card using this EXACT markdown template (one field per line, blank lines between sections):\n\n---\n\n### Accommodation Name\n\n**Price:** Price Per Stay / Price Per Night (Advertiser) · ✓ Price Attribute · ✓ Price Attribute (all from the first entry in `deals`; the attributes are the `name` of up to two `price_attributes` whose `id` is freeCancellation, breakfastIncluded, halfBoard, fullBoard, allInclusive, payAtProperty or payInInstalments; never list roomOnly or nonRefundable; omit the ticks when there are none)\n\n**Other deals:** Advertiser Price Per Night · Advertiser Price Per Night (the remaining entries of `deals`; omit this line when there are none)\n\n**Rating:** ⭐ Hotel Rating | Review Rating (review count reviews)\n\n**Amenities:** Top Amenities\n\n[View deal on trivago →](Deal URL of the first entry in `deals`)\n\n---\n\nIMPORTANT: Keep blank lines between each field so the card is easy to read. Do NOT collapse fields into a single paragraph.\n\nAfter listing ALL accommodations individually, add a brief summary:\n1. **Overview** — Summarize what was found (e.g. \"I found 8 hotels in central Berlin for your dates, ranging from €65 to €210/night\").\n2. **Highlights** — Call out 2-3 standout options and why (best value, highest rated, best location, unique amenities).\n3. **Proactive tips** — If relevant, suggest filters or search adjustments that could help narrow results.\n",
+ "accommodations": [
+  {
+   "accommodation_id": "100-49478038",
+   "arrival": "2027-02-12",
+   "departure": "2027-02-15",
+   "accommodation_name": "Brummell Apartments Montjuïc",
+   "hotel_rating": 0,
+   "country_city": "Barcellona, Spagna",
+   "review_rating": "9.5",
+   "review_count": "180",
+   "top_amenities": "Wi-Fi, Cucina, A/C",
+   "latitude": 41.37198,
+   "longitude": 2.16598,
+   "distance": "Barcellona, 1,7 km da: Centro",
+   "main_image": "https://imgcy.trivago.com/c_fill,d_dummy.jpeg,e_sharpen:60,f_auto,h_267,q_40,w_400/partner-images/94/c5/91330cc05a2df5707dbe63c540cd35c16bf2719c3758340b970af40d2de3",
+   "deals": [
+    {
+     "advertiser": "Airbnb",
+     "price_per_night": "272€",
+     "price_per_stay": "816€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/intera-casa-appartamento-brummell-apartments-montjuïc-barcellona?cip=234716015&currencyCode=EUR&search=100-49478038%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=bg3uNHwGMTZUnhUo9G%2FJZt8EyOMew5a1N1GWXztVjcd887%2FwoubInjJ4BfsZKOUULIzNRWt%2ByQY77sq1q6KTklrdkOhN%2FLbTi1MxBf0jT77caVA6Yxdh1bKMKbUyR5Urc4Xm8InObDuM%2BAnJX5dpGgZxQSJg%2BiI7UDoEpQXpgOKuBWfSEpoCcg%3D%3D&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "accommodation_id": "100-6761",
+   "arrival": "2027-02-12",
+   "departure": "2027-02-15",
+   "accommodation_name": "Acta Atrium Palace",
+   "hotel_rating": 4,
+   "country_city": "Barcellona, Spagna",
+   "review_rating": "8.4",
+   "review_count": "7,433",
+   "top_amenities": "Wi-Fi, A/C",
+   "latitude": 41.390899658203125,
+   "longitude": 2.170720100402832,
+   "distance": "1,4 km da: Sagrada Familia",
+   "main_image": "https://imgcy.trivago.com/c_fill,d_dummy.jpeg,e_sharpen:60,f_auto,h_267,q_40,w_400/hotelier-images/93/95/bd9cc6a805b0ad749e02560b6d6b0bc06b0e43cb8bfc4c3c2a99e8b49d25",
+   "deals": [
+    {
+     "advertiser": "Sito dell’hotel",
+     "price_per_night": "182€",
+     "price_per_stay": "546€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/hotel-acta-atrium-palace-barcellona?cip=234716015&currencyCode=EUR&search=100-6761%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=dXWAPoV5ShOOZDxHKgezw%2FlDYBs7qXNgpB6Xq3%2BRJPDmiEwEgwZVCoYNBGp%2BrQICCie0BRs2Bt2ZrNBhw55%2B4N0s%2BncqAbHtw2mJeAhhdO0nhXP8sjqQIChUvFIoBSGiqr7Gic1e%2B543IdEBIp5XKQ5VyVvKonKhJpX96OIjWgH9EkadtrTbHCOX3cRpbwsviQ%3D%3D&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "nonRefundable",
+       "name": "Non rimborsabile"
+      }
+     ]
+    },
+    {
+     "advertiser": "Agoda",
+     "price_per_night": "176€",
+     "price_per_stay": "529€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/hotel-acta-atrium-palace-barcellona?cip=234716015&currencyCode=EUR&search=100-6761%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=3ehVdZ0vHRZ%2FhgoOE3M4Kq8w6%2FBIXUMMiCbKzO342fZ60jpsXl%2BFouGYe%2BKFlzM3oxBaBlyX96T7bAo7QYxrxOR1jIglp33FOFI%2BP8SHZWbRlOlYf%2FxKWGrl9T5wWxtaBKiCaJQtd3GpF7riGrWmkAqfK88vaSIDoglaSM%2BxtbLUKetwB81v1N%2Bjacts1tQ%3D&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "nonRefundable",
+       "name": "Non rimborsabile"
+      }
+     ]
+    },
+    {
+     "advertiser": "Booking.com",
+     "price_per_night": "176€",
+     "price_per_stay": "527€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/hotel-acta-atrium-palace-barcellona?cip=234716015&currencyCode=EUR&search=100-6761%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=jnxkomR0JFy%2FCxW0sXtwn9nNmyw1PehnTda1bM9E3ev7JRyS7cAbVUujzCZG%2B8Crz91Q6CPSMFiL%2BLTosORvQflyKdEoszzFIG5UQVBynAvHSP9UawbdRHPOYkxNHocVQo65%2BXIDk3MFgcOPYHZ4jchgnjpN2by6zOzwPev2I%2Bjc4J0XPrIakFoNog7O&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "nonRefundable",
+       "name": "Non rimborsabile"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "accommodation_id": "100-43403898",
+   "arrival": "2027-02-12",
+   "departure": "2027-02-15",
+   "accommodation_name": "Bilocale con balcone a Pelai - You Stylish",
+   "hotel_rating": 0,
+   "country_city": "Barcellona, Spagna",
+   "review_rating": "9.2",
+   "review_count": "45",
+   "top_amenities": "Wi-Fi, Cucina, A/C",
+   "latitude": 41.3857,
+   "longitude": 2.16747,
+   "distance": "Barcellona, 0,3 km da: Centro",
+   "main_image": "https://imgcy.trivago.com/c_fill,d_dummy.jpeg,e_sharpen:60,f_auto,h_267,q_40,w_400/partner-images/58/f8/48c846f21513d7ade4b01ef9cd9d9a7324e08fd13c56df872788b7227b1b",
+   "deals": [
+    {
+     "advertiser": "Airbnb",
+     "price_per_night": "321€",
+     "price_per_stay": "962€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/intera-casa-appartamento-bilocale-con-balcone-a-pelai-you-stylish-barcellona?cip=234716015&currencyCode=EUR&search=100-43403898%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=imelDdxMErVz2ltMO96wzqSG2T0XNeXqn4xQyP2kTCDBX4SVi%2BavNJGsWGYNYa7jJCN6ZVh%2FJfuWH4NVx4Y6fnRfHPWUyJUCyPn%2FmjRWIL9Z%2BKPQoK3M8TLkar%2FTF95A5cb1%2BptTH7Vzyuu1eYbS7%2Fs5fh3wWkbvrD9MERTXhNhLOfd8b5HQD3Y%3D&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "accommodation_id": "100-80861",
+   "arrival": "2027-02-12",
+   "departure": "2027-02-15",
+   "accommodation_name": "Sallés Hotel Pere IV",
+   "hotel_rating": 4,
+   "country_city": "Barcellona, Spagna",
+   "review_rating": "8.2",
+   "review_count": "11,409",
+   "top_amenities": "Wi-Fi, Spa, Parcheggio, A/C, Palestra",
+   "latitude": 41.39691162109375,
+   "longitude": 2.192349910736084,
+   "distance": "1,7 km da: Sagrada Familia",
+   "main_image": "https://imgcy.trivago.com/c_fill,d_dummy.jpeg,e_sharpen:60,f_auto,h_267,q_40,w_400/partner-images/c8/da/a186d4578d10e21fe8436ad467bc826575f0dafbf5d5346c7941e2de41f7",
+   "deals": [
+    {
+     "advertiser": "Sito dell’hotel",
+     "price_per_night": "191€",
+     "price_per_stay": "573€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/sallés-hotel-pere-iv-barcellona?cip=234716015&currencyCode=EUR&search=100-80861%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=6EZ9Gc7uBB02gtH8lZP7SIynyJXEfn3pWLeIkdty3NkyIRoOTU6XGH74VazCXDdXoe%2BeZrVHOdTtKO5SOxzgSCd3UKMiC4WWDFNwNelxUgyU9tNwIid8sD4ySBWYJIxGQJZdU%2FaaPUUCsAhFP8n9kJ8QMH71b4wJMoDdGnKc4vcIM0q%2Fq3H10S99xQmZ69Qh&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "freeCancellation",
+       "name": "Cancellazione gratuita"
+      },
+      {
+       "id": "payAtProperty",
+       "name": "Nessun pagamento anticipato"
+      }
+     ]
+    },
+    {
+     "advertiser": "Booking.com",
+     "price_per_night": "221€",
+     "price_per_stay": "664€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/sallés-hotel-pere-iv-barcellona?cip=234716015&currencyCode=EUR&search=100-80861%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=sMbKlARa36%2F3ohjNCTmNbEVMr1jtivJtDo0eIG4E%2FZZgLcTR7uXtyKuFD%2F4TMraPAFqlnYWGciU6h%2BH9rQ97%2B8ZJiVdCa3Lh9RG2o0239r%2BG95hTC0MvINAzkUDv8w1XCVj1Bs1JT6KHE7ASJTaC3xGwHSUi%2FatcZQppxbF81HJzkMxVx%2Fp09ojRSWwHZxJ2sA%3D%3D&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "freeCancellation",
+       "name": "Cancellazione gratuita"
+      },
+      {
+       "id": "payAtProperty",
+       "name": "Nessun pagamento anticipato"
+      }
+     ]
+    },
+    {
+     "advertiser": "trivago Book & Go",
+     "price_per_night": "209€",
+     "price_per_stay": "626€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/sallés-hotel-pere-iv-barcellona?cip=234716015&currencyCode=EUR&search=100-80861%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=K8P9eQ0j08gvuDNTg5cCBC1KKvzO8mzFluqrcNREr1A8DrJ5GPTgdPpuWODpvmRG9ekt3eteswPpoYNIOioMTqnY6N5ctxqqpzyTfbzHOHV9xdl7eGLihpZeo0z2t3BiNjL5Z4ARRPRZ%2BmJQWqqzWV1UBYGCH4kf8qic3W5q5zlSNP%2FbBOpk2%2FJPOsiXiw%3D%3D&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "freeCancellation",
+       "name": "Cancellazione gratuita"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "accommodation_id": "100-6743",
+   "arrival": "2027-02-12",
+   "departure": "2027-02-15",
+   "accommodation_name": "Eurostars Grand Marina",
+   "hotel_rating": 5,
+   "country_city": "Barcellona, Spagna",
+   "review_rating": "8.4",
+   "review_count": "13,868",
+   "top_amenities": "Wi-Fi, A/C, Palestra",
+   "latitude": 41.371768951416016,
+   "longitude": 2.1809000968933105,
+   "distance": "Barcellona, 1,9 km da: Centro",
+   "main_image": "https://imgcy.trivago.com/c_fill,d_dummy.jpeg,e_sharpen:60,f_auto,h_267,q_40,w_400/hotelier-images/f3/27/de95e60af1bb33613930dbacd4aa2e6ce922cf7efb8002fac37ae1d79d15",
+   "deals": [
+    {
+     "advertiser": "Eurostars",
+     "price_per_night": "198€",
+     "price_per_stay": "593€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/hotel-eurostars-grand-marina-barcellona?cip=234716015&currencyCode=EUR&search=100-6743%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=aLWjQdokQGGANAR3GKCTq%2FnHC3djrVoyc9jGSKMRumVyY2qEyRQXrrWdXE00SnnPUuOBnY%2B4GiFiCoveNOlURqyAbFQdvestFCWIeDS9ksAT%2FiTmxYbwc5P282KW0aF28zZ7OXzhtf83i%2FHlOiwxq3eb66A0QhDgceCDlfkArNHSTNvlKX%2FqN108DsTjjY4%3D&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "nonRefundable",
+       "name": "Non rimborsabile"
+      }
+     ]
+    },
+    {
+     "advertiser": "eDreams",
+     "price_per_night": "229€",
+     "price_per_stay": "687€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/hotel-eurostars-grand-marina-barcellona?cip=234716015&currencyCode=EUR&search=100-6743%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=daSEmXEiw9PYw%2Bz22rn76XZyL1gDgLG45KG%2FvRjwBvywl4uUS0%2BDlD%2Ff9YKIoLslrPVl3rRQMyb1s9ANGnSoHVefcL%2BnWgFaAbQ%2BUCOKwo4vWS8%2BPYn%2F0hZ6sTbwheQgj59YtcTOYw67mLFZsyvfGlOmqAYJEq61Kmwc2GRpmsKviPvqBXWPlLuF7LI0TPU%3D&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "nonRefundable",
+       "name": "Non rimborsabile"
+      }
+     ]
+    },
+    {
+     "advertiser": "trivago Book & Go",
+     "price_per_night": "212€",
+     "price_per_stay": "635€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/hotel-eurostars-grand-marina-barcellona?cip=234716015&currencyCode=EUR&search=100-6743%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=ZwBM6PlJH3LCVUnaJToI%2BeFP7ThaYlsXBwWz3bPEN8lNBFdL0VM58Vz5kqjUJgjRJ8s2UkkgEZuWHF2Acx1SOIfQn%2B%2F7WQ%2BTtwlA1nuJVFtjyZRODZqtjC%2FeLwHITHSFuCkrkGNhUllTGN%2F0BZLyhGTUI7nUlwhoJblRL5i5ulO%2B%2Fwf4vMGXtXEaZ1MMnWU%3D&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "nonRefundable",
+       "name": "Non rimborsabile"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "accommodation_id": "100-40734",
+   "arrival": "2027-02-12",
+   "departure": "2027-02-15",
+   "accommodation_name": "HOTEL SAGRADA FAMILIA",
+   "hotel_rating": 3,
+   "country_city": "Barcellona, Spagna",
+   "review_rating": "8.0",
+   "review_count": "5,114",
+   "top_amenities": "Wi-Fi, Parcheggio, A/C",
+   "latitude": 41.40591812133789,
+   "longitude": 2.1715199947357178,
+   "distance": "0,3 km da: Sagrada Familia",
+   "main_image": "https://imgcy.trivago.com/c_fill,d_dummy.jpeg,e_sharpen:60,f_auto,h_267,q_40,w_400/partner-images/54/08/34573c9f7e9b7298155800bdc253ab07258e52485c7821a83e4bd1554c08",
+   "deals": [
+    {
+     "advertiser": "Sito dell’hotel",
+     "price_per_night": "155€",
+     "price_per_stay": "465€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/hotel-sagrada-familia-barcellona?cip=234716015&currencyCode=EUR&search=100-40734%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=SQrX25Y4ULE7u2fiRTk7qessXgz42i9GKnllEDM6Z7gtHnrvU4cAe82%2B%2FXqxGf75rAshwv6ffPSM6wiyNq9pwlPvVYnyI7n4tyKB0ZcRMzugHwoIDCYNJy5R1TS768mbG58rSLdRY0bZwHq2NFMKEtBR77255Eav92QGHLP5UD0CPQiGzOR9XtU5gcAsXQa0U0s%3D&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "nonRefundable",
+       "name": "Non rimborsabile"
+      }
+     ]
+    },
+    {
+     "advertiser": "Super.com",
+     "price_per_night": "150€",
+     "price_per_stay": "451€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/hotel-sagrada-familia-barcellona?cip=234716015&currencyCode=EUR&search=100-40734%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=Lqhc88AhR%2Fou6xXcz2k5bH9iEZKqAdwwAAJlditxquH%2F0yHGNUWj1OeCEpzAgfXtvwKU8OR4xh3d9rS%2FgDvB5G3mf%2FvlvEv2NpH%2FgPMaOtTthGU29t9mOECpCs1lE1Y9S5TI0De9fi68WD2T4rioQVWzMxicakkhqyTkdyXHC0Km9RxZZkFsP%2FBG45roZO9B&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "nonRefundable",
+       "name": "Non rimborsabile"
+      }
+     ]
+    },
+    {
+     "advertiser": "Booking.com",
+     "price_per_night": "162€",
+     "price_per_stay": "486€",
+     "currency": "EUR",
+     "deal_url": "https://www.trivago.it/it/lm/hotel-sagrada-familia-barcellona?cip=234716015&currencyCode=EUR&search=100-40734%3B200-13437%3Bdr-20270212-20270215%3Bdrs-40%3Brc-1-2&cds=dLBnMQqpCVdgVS3rXK5XCBZBUd3U8FdiXMk4tHRyZTY3K6TCwtAxUPse2IsbuKOSUG23%2BNH98yLDFIwLu%2BVfwhUEeG%2BQT0s1eyaGiZktT9sXRt%2B3x%2B1DF99QYVLMJIEVjP5jtsI7NpkCcfUmxyV6yGoPy39k3P44%2BdQV%2Fp6G94PSJKxXtsHbJePA3G2R&cdsOrigin=DEAL_ON_DEALFINDER",
+     "price_attributes": [
+      {
+       "id": "roomOnly",
+       "name": "Colazione non inclusa"
+      },
+      {
+       "id": "nonRefundable",
+       "name": "Non rimborsabile"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

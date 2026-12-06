@@ -52,11 +52,8 @@ def get_openai() -> AsyncOpenAI:
 
 @lru_cache
 def get_mcp() -> McpManager:
-    settings = get_settings()
-    servers = {}
-    if settings.lastminute_mcp_url:
-        servers["lastminute"] = {"transport": "http", "url": settings.lastminute_mcp_url}
-    return McpManager(servers)
+    from app.agent.providers import server_specs
+    return McpManager(server_specs(get_settings()))
 
 
 from app.agent.llm import OpenAILLM
@@ -89,7 +86,9 @@ def get_graph():
     else:
         from langgraph.checkpoint.memory import MemorySaver
         checkpointer = MemorySaver()
-    return build_graph(llm, mcp, checkpointer=checkpointer, llm_fast=llm_fast)
+    from app.agent.providers import ProviderRegistry
+    return build_graph(llm, mcp, checkpointer=checkpointer, llm_fast=llm_fast,
+                       providers=ProviderRegistry(mcp))
 
 
 def thread_id(chat_id: int) -> str:

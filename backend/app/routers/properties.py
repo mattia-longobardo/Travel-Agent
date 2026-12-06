@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 import httpx
 from fastapi import APIRouter, Depends, Query
 
-from app.agent.tool_perimeters import NS
+from app.agent.providers.lastminute import NAME as LASTMINUTE, SELECT_HOTEL
 from app.deps import get_current_user, get_mcp
 from app.models import User
 from app.property_urls import resolve_public_property_url
@@ -400,7 +400,7 @@ async def property_details(
     # data and offer the verified original property page.
     original_url_task = asyncio.create_task(_resolve_original_url(hotel_id))
     try:
-        raw = await mcp.call_tool(NS + "select_hotel_options", {
+        raw = await mcp.call_tool(f"{LASTMINUTE}__{SELECT_HOTEL}", {
             "search_id": search_id,
             "hotel_internal_id": hotel_id,
             "date_from": date_from,

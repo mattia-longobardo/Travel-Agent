@@ -4,10 +4,11 @@ from app.agent.links import (
     booking_fallback_url, hotel_review_url, property_presentation_url, italian_storefront_url,
     HOTEL_FALLBACK_URL, FLIGHT_FALLBACK_URL,
 )
-from app.agent.nodes.package import flight_summary_has_times
+from app.agent.providers.lastminute import flight_summary_has_times
 from app.agent.price import parse_price
 from app.agent import telemetry
 from app.agent.checkout import checkout_path, resolve_ids
+from app.agent.providers.base import SearchQuery
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +34,35 @@ BADGE_REASON = {
 
 _CONCURRENCY = 8
 _RESOLVE_TIMEOUT = 12.0  # seconds per card for the read-only flight-details lookup
+MAX_ENRICH = 6  # (destination, dates) pairs enriched with weather and car rental per turn
+ENRICH_TIMEOUT = 15.0  # seconds; a slow provider leaves the cards without the extras
+
+
+def _enrich_key(card) -> tuple:
+    return (card.get("dest_iata"), card.get("date_from"), card.get("date_to"))
+
+
+async def _enrich(providers, ranked) -> dict[tuple, dict]:
+    """Weather and car rental per (destination, dates) of the shown cards, from every provider
+    with the enrich capability. Best effort: a failure or a timeout leaves no extras."""
+    if providers is None:
+        return {}
+    cards: dict[tuple, dict] = {}
+    for card in ranked:
+        if card.get("dest_iata") and card.get("date_from") and len(cards) < MAX_ENRICH:
+            cards.setdefault(_enrich_key(card), card)
+    queries = [SearchQuery(dest={"name": c.get("dest_name"), "iata": c.get("dest_iata")},
+                           slots=((c.get("date_from"), c.get("date_to")),),
+                           origins=() if c.get("kind") == "hotel_only" else (c.get("departure_iata") or "",))
+               for c in cards.values()]
+    try:
+        async with asyncio.timeout(ENRICH_TIMEOUT):
+            results = await providers.search("enrich", queries)
+    except Exception:
+        log.warning("enrichment failed", exc_info=True)
+        return {}
+    return {key: {k: v for part in parts for k, v in part.items()}
+            for key, parts in zip(cards, results)}
 
 
 async def _package_details(mcp, card) -> tuple[str | None, str | None, str | None]:
@@ -83,12 +113,14 @@ async def _resolve_urls(mcp, card, adults) -> tuple[
         rating=card.get("hotel_rating"),
     )
     pid, rid, enriched_flight_summary = await _package_details(mcp, card)
+    # Stays from a provider without a click-time checkout (trivago) carry their own deeplink.
+    deeplink = card.get("_hotel_deeplink")
     if card.get("kind") == "separate":
-        fallback = review_url or HOTEL_FALLBACK_URL
+        fallback = review_url or deeplink or HOTEL_FALLBACK_URL
         hotel_url = checkout_path(card, fallback) or fallback
         flight_url = italian_storefront_url(card.get("_flight_deeplink")) or FLIGHT_FALLBACK_URL
         return hotel_url, flight_url, hotel_url, property_url, review_url, None
-    fallback = review_url or booking_fallback_url(card.get("kind"))
+    fallback = review_url or deeplink or booking_fallback_url(card.get("kind"))
     booking_url = checkout_path(card, fallback, pid, rid) or fallback
     return booking_url, None, None, property_url, review_url, enriched_flight_summary
 
@@ -123,7 +155,7 @@ def _fallback_summary(ranked, cheapest, budget, over_budget) -> str:
     return " ".join(parts)
 
 
-async def presenter_node(state, llm, mcp=None) -> dict:
+async def presenter_node(state, llm, mcp=None, providers=None) -> dict:
     ranked = state.get("ranked", [])
     if not ranked and telemetry.mcp_unavailable():
         return {"final_message": MCP_UNAVAILABLE_MESSAGE, "ranked": []}
@@ -134,6 +166,8 @@ async def presenter_node(state, llm, mcp=None) -> dict:
         scope = f" nella zona {area}" if area else ""
         msg = (f"Non ho trovato proposte{scope} per le date e la destinazione indicate. "
                "Vuoi spostare le date, allungare/accorciare il soggiorno o provare un'altra zona?")
+        if failed := telemetry.failed_providers():
+            msg += f" (Non hanno risposto: {', '.join(failed)}.)"
         return {"final_message": msg, "ranked": []}
 
     # Bugs 2/3: ground the concierge with concrete facts so it can never claim "no solutions"
@@ -173,7 +207,8 @@ async def presenter_node(state, llm, mcp=None) -> dict:
         async with sem:
             return await _resolve_urls(mcp, c, adults)
 
-    resolved = await asyncio.gather(*(resolve(c) for c in ranked))
+    resolved, extras = await asyncio.gather(asyncio.gather(*(resolve(c) for c in ranked)),
+                                            _enrich(providers, ranked))
 
     cards = []
     for c, (booking_url, flight_url, hotel_url, property_url, review_url,
@@ -190,5 +225,6 @@ async def presenter_node(state, llm, mcp=None) -> dict:
         # remains as a compatibility alias while clients migrate to the clearer property_url name.
         card["property_url"] = property_url
         card["review_url"] = review_url
+        card.update(extras.get(_enrich_key(c), {}))
         cards.append(card)
     return {"final_message": final, "ranked": cards}

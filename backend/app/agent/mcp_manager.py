@@ -1,7 +1,11 @@
 import asyncio
+import hashlib
+import json
 import logging
+import os
+import sys
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +23,19 @@ class McpToolError(RuntimeError):
     """The MCP server answered a tool call with is_error=True."""
 
 
+class ProviderDisabled(RuntimeError):
+    """The server's tools/list does not match its pinned manifest hash: no call is sent."""
+
+
+def manifest_hash(tools) -> str:
+    """sha256 of a tools/list, independent of transport framing and key order: the tools as
+    JSON (protocol field names), sorted by name, sorted keys, compact."""
+    dumped = sorted((t.model_dump(mode="json", by_alias=True, exclude_none=True) for t in tools),
+                    key=lambda t: t["name"])
+    raw = json.dumps(dumped, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
 @asynccontextmanager
 async def _default_factory(spec: dict):
     from mcp import ClientSession
@@ -26,14 +43,23 @@ async def _default_factory(spec: dict):
     if transport == "stdio":
         from mcp import StdioServerParameters
         from mcp.client.stdio import stdio_client
-        params = StdioServerParameters(command=spec["command"], args=spec["args"])
-        async with stdio_client(params) as (read, write):
-            async with ClientSession(read, write) as session:
-                yield session
+        env = dict(spec.get("env") or {})
+        if spec.get("egress_allow"):
+            from app.agent.providers.egress import proxy_url
+            env.update(dict.fromkeys(("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
+                                      "ALL_PROXY", "all_proxy"),
+                                     await proxy_url(tuple(spec["egress_allow"]))))
+        params = StdioServerParameters(command=spec["command"], args=spec["args"], env=env or None)
+        # The SDK passes only a minimal environment (PATH, HOME, ...) plus `env`: no secrets.
+        with open(os.devnull, "w") if spec.get("quiet") else nullcontext(sys.stderr) as errlog:
+            async with stdio_client(params, errlog=errlog) as (read, write):
+                async with ClientSession(read, write) as session:
+                    yield session
     else:
         from mcp.client.streamable_http import streamable_http_client
         from mcp.shared._httpx_utils import create_mcp_http_client
         headers = {"User-Agent": spec.get("user_agent", MCP_USER_AGENT)}
+        headers.update(spec.get("headers") or {})
         async with create_mcp_http_client(headers=headers) as http_client:
             async with streamable_http_client(spec["url"], http_client=http_client) as (read, write):
                 async with ClientSession(read, write) as session:
@@ -85,12 +111,24 @@ class _Connection:
 
 
 class McpManager:
+    """Shared MCP sessions for every provider server.
+
+    Each server spec may carry:
+    - ``allow``: the tool names that may be called. Other tools of the server are never
+      indexed, so no code path can reach them. Without ``allow`` every tool is indexed (tests).
+    - ``manifest_sha256``: the pinned hash of its tools/list (``manifest_hash``). A different
+      manifest disables the server: it is logged as an error and every call raises
+      ProviderDisabled until a manifest with the pinned hash is listed again.
+    - ``structured``: read the result from structuredContent instead of the text parts.
+    """
+
     def __init__(self, servers: dict[str, dict], session_factory=_default_factory):
         self.servers = servers
         self._factory = session_factory
         self._index: dict[str, tuple[str, str]] = {}  # namespaced -> (server, tool)
-        self._tools_cache: list[str] | None = None
-        self._tools_at = 0.0
+        self._names: dict[str, list[str]] = {}  # server -> namespaced allowed tools
+        self._listed_at: dict[str, float] = {}
+        self.disabled: dict[str, str] = {}  # server -> reason
         self._conns: dict[str, _Connection] = {}
         self._lock = asyncio.Lock()
 
@@ -134,39 +172,83 @@ class McpManager:
         for conn in conns:
             await conn.close()
 
-    @staticmethod
-    def _index_tools(server: str, listed, names: list, index: dict) -> None:
-        for t in listed.tools:
-            ns = f"{server}__{t.name}"
-            index[ns] = (server, t.name)
-            names.append(ns)
+    def _check(self, server: str, tools) -> list[str]:
+        """Verify the manifest pin and return the allowed namespaced tool names."""
+        spec = self.servers[server]
+        pinned = spec.get("manifest_sha256")
+        if pinned:
+            actual = manifest_hash(tools)
+            if actual != pinned:
+                reason = f"tools/list sha256 {actual[:16]} != pinned {pinned[:16]}"
+                if self.disabled.get(server) != reason:
+                    log.error("MCP provider %s DISABLED: %s (new Security Gatekeeper verdict "
+                              "needed)", server, reason)
+                self.disabled[server] = reason
+                return []
+            if server in self.disabled:
+                log.warning("MCP provider %s enabled again: manifest matches the pin", server)
+        self.disabled.pop(server, None)
+        allow = spec.get("allow")
+        listed = {t.name for t in tools}
+        if allow is not None and (missing := sorted(set(allow) - listed)):
+            log.warning("MCP %s: allowed tools missing from tools/list: %s", server, missing)
+        return [f"{server}__{name}" for name in sorted(listed)
+                if allow is None or name in allow]
+
+    async def discover(self, server: str) -> list[str]:
+        """List one server's tools, verify its manifest and index the allowed ones."""
+        listed = await self._request(server, lambda s: s.list_tools())
+        names = self._check(server, listed.tools)
+        for ns in self._names.get(server, []):
+            self._index.pop(ns, None)
+        for ns in names:
+            self._index[ns] = (server, ns.split("__", 1)[1])
+        self._names[server], self._listed_at[server] = names, time.monotonic()
+        return names
 
     async def list_tools(self) -> list[str]:
-        """Namespaced names ("<server>__<tool>") of the remote tools. Cached for TOOLS_TTL so
-        agent nodes don't re-list on every call. A failed discovery is not cached."""
-        if self._tools_cache is not None and time.monotonic() - self._tools_at < TOOLS_TTL:
-            return self._tools_cache
-        names, index = [], {}
-        for server in self.servers:
-            listed = await self._request(server, lambda s: s.list_tools())
-            self._index_tools(server, listed, names, index)
-        self._index, self._tools_cache, self._tools_at = index, names, time.monotonic()
-        return names
+        """Namespaced names ("<server>__<tool>") of the allowed remote tools of every server.
+        Each server's list is cached for TOOLS_TTL. A server that fails is skipped (logged) and
+        retried on the next call: one provider down never hides the others."""
+        async def one(server):
+            at = self._listed_at.get(server)
+            if at is not None and time.monotonic() - at < TOOLS_TTL:
+                return self._names[server]
+            try:
+                return await self.discover(server)
+            except Exception as exc:
+                log.warning("MCP %s: tools/list failed: %s", server, type(exc).__name__)
+                return []
+        lists = await asyncio.gather(*(one(s) for s in self.servers))
+        return [name for names in lists for name in names]
 
-    async def health(self) -> list[str]:
-        """Live check on a fresh session, bypassing the cache and the shared session.
-        Raises on failure."""
-        names, index = [], {}
-        for server, spec in self.servers.items():
-            async with self._factory(spec) as session:
-                await session.initialize()
-                self._index_tools(server, await session.list_tools(), names, index)
-        return names
+    async def health(self) -> dict[str, int | str]:
+        """Live check of every server on a fresh session, bypassing the cache and the shared
+        session: {server: number of allowed tools | "disabled" | "unavailable"}."""
+        async def one(server, spec):
+            try:
+                async with self._factory(spec) as session:
+                    await session.initialize()
+                    listed = await session.list_tools()
+            except Exception as exc:
+                log.warning("MCP %s health check failed: %s", server, type(exc).__name__)
+                return "unavailable"
+            names = self._check(server, listed.tools)
+            return "disabled" if server in self.disabled else len(names)
+        results = await asyncio.gather(*(one(s, spec) for s, spec in self.servers.items()))
+        return dict(zip(self.servers, results))
 
     async def call_tool(self, name: str, arguments: dict) -> str:
-        if name not in self._index:
-            # discovery may not have run in this process; refresh
-            await self.list_tools()
+        server = name.split("__", 1)[0]
+        if server in self.disabled:
+            raise ProviderDisabled(f"{server}: {self.disabled[server]}")
+        if name not in self._index and server in self.servers:
+            # discovery may not have run in this process, or the TTL expired; refresh
+            at = self._listed_at.get(server)
+            if at is None or time.monotonic() - at >= TOOLS_TTL:
+                await self.discover(server)
+                if server in self.disabled:
+                    raise ProviderDisabled(f"{server}: {self.disabled[server]}")
         if name not in self._index:
             return f"[unknown tool: {name}]"
         server, tool = self._index[name]
@@ -175,4 +257,7 @@ class McpManager:
                  if getattr(c, "type", None) == "text"]
         if getattr(res, "is_error", False):
             raise McpToolError(f"{name}: {' '.join(parts)[:300]}")
+        structured = getattr(res, "structured_content", None)
+        if self.servers[server].get("structured") and structured is not None:
+            return json.dumps(structured, ensure_ascii=False)
         return "\n".join(parts) if parts else "[]"

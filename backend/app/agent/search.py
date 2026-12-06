@@ -48,6 +48,7 @@ async def bounded_call(mcp, tool: str, args: dict, sem: asyncio.Semaphore,
                 return await mcp.call_tool(tool, args)
 
     t0 = time.monotonic()
+    provider = tool.partition("__")[0]
     try:
         raw, outcome = await get_search_cache().get_or_call(tool, args, call)
     except Exception as exc:
@@ -56,9 +57,11 @@ async def bounded_call(mcp, tool: str, args: dict, sem: asyncio.Semaphore,
         err = f"{tool}: {type(exc).__name__}: {exc}"[:300]
         log.warning("MCP call failed: %s", err)
         telemetry.mcp_result(False, err)
-        telemetry.span("mcp", tool, t0, ok=False)
+        telemetry.provider_result(provider, False, err)
+        telemetry.span("mcp", tool, t0, ok=False, provider=provider, error=err)
         return "[]"
     telemetry.mcp_result(True)
+    telemetry.provider_result(provider, True)
     telemetry.cache_result(outcome)
-    telemetry.span("mcp", tool, t0, cache=outcome)
+    telemetry.span("mcp", tool, t0, cache=outcome, provider=provider)
     return raw

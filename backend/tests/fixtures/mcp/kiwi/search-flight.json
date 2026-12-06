@@ -1,0 +1,404 @@
+{
+ "query": "MXP → BCN on 12/02/2027, returning 15/02/2027, 2 adults",
+ "currency": "EUR",
+ "passengers": {
+  "adults": 2,
+  "children": 0,
+  "infants": 0
+ },
+ "resultsCount": 15,
+ "itineraries": [
+  {
+   "id": "07f001af517d00009e46a378_0|01af07f051800000a9f30c3c_0",
+   "tripType": "return",
+   "price": 106.0,
+   "priceFormatted": "106 EUR",
+   "totalDurationSeconds": 12300,
+   "bookingUrl": "https://kiwi.com/u/8uwf45tzfw",
+   "imageId": "barcelona_es",
+   "baggage": {
+    "personalItem": 2,
+    "cabinBag": 0,
+    "checkedBag": 0
+   },
+   "outbound": {
+    "from": "MXP",
+    "to": "BCN",
+    "departureTime": "2027-02-12T22:30:00",
+    "arrivalTime": "2027-02-13T00:10:00",
+    "durationSeconds": 6000,
+    "stops": 0,
+    "route": [
+     "MXP",
+     "BCN"
+    ],
+    "cabinClass": "Economy",
+    "segments": [
+     {
+      "from": "MXP",
+      "to": "BCN",
+      "fromCity": "Milano",
+      "toCity": "Barcellona",
+      "fromName": "Aeroporto di Milano-Malpensa",
+      "toName": "Aeroporto di Barcellona-El Prat",
+      "fromCountry": "Italia",
+      "toCountry": "Spagna",
+      "departureTime": "2027-02-12T22:30:00",
+      "arrivalTime": "2027-02-13T00:10:00",
+      "durationSeconds": 6000,
+      "carrier": "VY",
+      "carrierName": "Vueling",
+      "flightNumber": "VY6055",
+      "cabinClass": "Economy"
+     }
+    ]
+   },
+   "inbound": {
+    "from": "BCN",
+    "to": "MXP",
+    "departureTime": "2027-02-15T13:10:00",
+    "arrivalTime": "2027-02-15T14:55:00",
+    "durationSeconds": 6300,
+    "stops": 0,
+    "route": [
+     "BCN",
+     "MXP"
+    ],
+    "cabinClass": "Economy",
+    "segments": [
+     {
+      "from": "BCN",
+      "to": "MXP",
+      "fromCity": "Barcellona",
+      "toCity": "Milano",
+      "fromName": "Aeroporto di Barcellona-El Prat",
+      "toName": "Aeroporto di Milano-Malpensa",
+      "fromCountry": "Spagna",
+      "toCountry": "Italia",
+      "departureTime": "2027-02-15T13:10:00",
+      "arrivalTime": "2027-02-15T14:55:00",
+      "durationSeconds": 6300,
+      "carrier": "W4",
+      "carrierName": "Wizz Air Malta",
+      "flightNumber": "W46316",
+      "cabinClass": "Economy"
+     }
+    ]
+   }
+  },
+  {
+   "id": "07f001af517d0000d10049ec_0|01af07f051800000a9f30c3c_0",
+   "tripType": "return",
+   "price": 109.0,
+   "priceFormatted": "109 EUR",
+   "totalDurationSeconds": 12000,
+   "bookingUrl": "https://kiwi.com/u/w2npdqxwmy",
+   "imageId": "barcelona_es",
+   "baggage": {
+    "personalItem": 2,
+    "cabinBag": 0,
+    "checkedBag": 0
+   },
+   "outbound": {
+    "from": "MXP",
+    "to": "BCN",
+    "departureTime": "2027-02-12T22:45:00",
+    "arrivalTime": "2027-02-13T00:20:00",
+    "durationSeconds": 5700,
+    "stops": 0,
+    "route": [
+     "MXP",
+     "BCN"
+    ],
+    "cabinClass": "Economy",
+    "segments": [
+     {
+      "from": "MXP",
+      "to": "BCN",
+      "fromCity": "Milano",
+      "toCity": "Barcellona",
+      "fromName": "Aeroporto di Milano-Malpensa",
+      "toName": "Aeroporto di Barcellona-El Prat",
+      "fromCountry": "Italia",
+      "toCountry": "Spagna",
+      "departureTime": "2027-02-12T22:45:00",
+      "arrivalTime": "2027-02-13T00:20:00",
+      "durationSeconds": 5700,
+      "carrier": "FR",
+      "carrierName": "Ryanair",
+      "flightNumber": "FR7538",
+      "cabinClass": "Economy"
+     }
+    ]
+   },
+   "inbound": {
+    "from": "BCN",
+    "to": "MXP",
+    "departureTime": "2027-02-15T13:10:00",
+    "arrivalTime": "2027-02-15T14:55:00",
+    "durationSeconds": 6300,
+    "stops": 0,
+    "route": [
+     "BCN",
+     "MXP"
+    ],
+    "cabinClass": "Economy",
+    "segments": [
+     {
+      "from": "BCN",
+      "to": "MXP",
+      "fromCity": "Barcellona",
+      "toCity": "Milano",
+      "fromName": "Aeroporto di Barcellona-El Prat",
+      "toName": "Aeroporto di Milano-Malpensa",
+      "fromCountry": "Spagna",
+      "toCountry": "Italia",
+      "departureTime": "2027-02-15T13:10:00",
+      "arrivalTime": "2027-02-15T14:55:00",
+      "durationSeconds": 6300,
+      "carrier": "W4",
+      "carrierName": "Wizz Air Malta",
+      "flightNumber": "W46316",
+      "cabinClass": "Economy"
+     }
+    ]
+   }
+  },
+  {
+   "id": "07f001af517d00009e46a378_0|01af07f0518000005b5eeb10_0",
+   "tripType": "return",
+   "price": 120.0,
+   "priceFormatted": "120 EUR",
+   "totalDurationSeconds": 11700,
+   "bookingUrl": "https://kiwi.com/u/gsqdzmc5x6",
+   "imageId": "barcelona_es",
+   "baggage": {
+    "personalItem": 2,
+    "cabinBag": 0,
+    "checkedBag": 0
+   },
+   "outbound": {
+    "from": "MXP",
+    "to": "BCN",
+    "departureTime": "2027-02-12T22:30:00",
+    "arrivalTime": "2027-02-13T00:10:00",
+    "durationSeconds": 6000,
+    "stops": 0,
+    "route": [
+     "MXP",
+     "BCN"
+    ],
+    "cabinClass": "Economy",
+    "segments": [
+     {
+      "from": "MXP",
+      "to": "BCN",
+      "fromCity": "Milano",
+      "toCity": "Barcellona",
+      "fromName": "Aeroporto di Milano-Malpensa",
+      "toName": "Aeroporto di Barcellona-El Prat",
+      "fromCountry": "Italia",
+      "toCountry": "Spagna",
+      "departureTime": "2027-02-12T22:30:00",
+      "arrivalTime": "2027-02-13T00:10:00",
+      "durationSeconds": 6000,
+      "carrier": "VY",
+      "carrierName": "Vueling",
+      "flightNumber": "VY6055",
+      "cabinClass": "Economy"
+     }
+    ]
+   },
+   "inbound": {
+    "from": "BCN",
+    "to": "MXP",
+    "departureTime": "2027-02-15T14:55:00",
+    "arrivalTime": "2027-02-15T16:30:00",
+    "durationSeconds": 5700,
+    "stops": 0,
+    "route": [
+     "BCN",
+     "MXP"
+    ],
+    "cabinClass": "Economy",
+    "segments": [
+     {
+      "from": "BCN",
+      "to": "MXP",
+      "fromCity": "Barcellona",
+      "toCity": "Milano",
+      "fromName": "Aeroporto di Barcellona-El Prat",
+      "toName": "Aeroporto di Milano-Malpensa",
+      "fromCountry": "Spagna",
+      "toCountry": "Italia",
+      "departureTime": "2027-02-15T14:55:00",
+      "arrivalTime": "2027-02-15T16:30:00",
+      "durationSeconds": 5700,
+      "carrier": "VY",
+      "carrierName": "Vueling",
+      "flightNumber": "VY6046",
+      "cabinClass": "Economy"
+     }
+    ]
+   }
+  },
+  {
+   "id": "07f001af517d000019b09c69_0|01af07f051800000a9f30c3c_0",
+   "tripType": "return",
+   "price": 121.0,
+   "priceFormatted": "121 EUR",
+   "totalDurationSeconds": 12000,
+   "bookingUrl": "https://kiwi.com/u/7qmmy3yhqn",
+   "imageId": "barcelona_es",
+   "baggage": {
+    "personalItem": 2,
+    "cabinBag": 0,
+    "checkedBag": 0
+   },
+   "outbound": {
+    "from": "MXP",
+    "to": "BCN",
+    "departureTime": "2027-02-12T15:10:00",
+    "arrivalTime": "2027-02-12T16:45:00",
+    "durationSeconds": 5700,
+    "stops": 0,
+    "route": [
+     "MXP",
+     "BCN"
+    ],
+    "cabinClass": "Economy",
+    "segments": [
+     {
+      "from": "MXP",
+      "to": "BCN",
+      "fromCity": "Milano",
+      "toCity": "Barcellona",
+      "fromName": "Aeroporto di Milano-Malpensa",
+      "toName": "Aeroporto di Barcellona-El Prat",
+      "fromCountry": "Italia",
+      "toCountry": "Spagna",
+      "departureTime": "2027-02-12T15:10:00",
+      "arrivalTime": "2027-02-12T16:45:00",
+      "durationSeconds": 5700,
+      "carrier": "FR",
+      "carrierName": "Ryanair",
+      "flightNumber": "FR270",
+      "cabinClass": "Economy"
+     }
+    ]
+   },
+   "inbound": {
+    "from": "BCN",
+    "to": "MXP",
+    "departureTime": "2027-02-15T13:10:00",
+    "arrivalTime": "2027-02-15T14:55:00",
+    "durationSeconds": 6300,
+    "stops": 0,
+    "route": [
+     "BCN",
+     "MXP"
+    ],
+    "cabinClass": "Economy",
+    "segments": [
+     {
+      "from": "BCN",
+      "to": "MXP",
+      "fromCity": "Barcellona",
+      "toCity": "Milano",
+      "fromName": "Aeroporto di Barcellona-El Prat",
+      "toName": "Aeroporto di Milano-Malpensa",
+      "fromCountry": "Spagna",
+      "toCountry": "Italia",
+      "departureTime": "2027-02-15T13:10:00",
+      "arrivalTime": "2027-02-15T14:55:00",
+      "durationSeconds": 6300,
+      "carrier": "W4",
+      "carrierName": "Wizz Air Malta",
+      "flightNumber": "W46316",
+      "cabinClass": "Economy"
+     }
+    ]
+   }
+  },
+  {
+   "id": "07f001af517d00009e46a378_0|01af07f051800000ab9b468a_0",
+   "tripType": "return",
+   "price": 122.0,
+   "priceFormatted": "122 EUR",
+   "totalDurationSeconds": 12300,
+   "bookingUrl": "https://kiwi.com/u/crdhbzjsxj",
+   "imageId": "barcelona_es",
+   "baggage": {
+    "personalItem": 2,
+    "cabinBag": 0,
+    "checkedBag": 0
+   },
+   "outbound": {
+    "from": "MXP",
+    "to": "BCN",
+    "departureTime": "2027-02-12T22:30:00",
+    "arrivalTime": "2027-02-13T00:10:00",
+    "durationSeconds": 6000,
+    "stops": 0,
+    "route": [
+     "MXP",
+     "BCN"
+    ],
+    "cabinClass": "Economy",
+    "segments": [
+     {
+      "from": "MXP",
+      "to": "BCN",
+      "fromCity": "Milano",
+      "toCity": "Barcellona",
+      "fromName": "Aeroporto di Milano-Malpensa",
+      "toName": "Aeroporto di Barcellona-El Prat",
+      "fromCountry": "Italia",
+      "toCountry": "Spagna",
+      "departureTime": "2027-02-12T22:30:00",
+      "arrivalTime": "2027-02-13T00:10:00",
+      "durationSeconds": 6000,
+      "carrier": "VY",
+      "carrierName": "Vueling",
+      "flightNumber": "VY6055",
+      "cabinClass": "Economy"
+     }
+    ]
+   },
+   "inbound": {
+    "from": "BCN",
+    "to": "MXP",
+    "departureTime": "2027-02-15T07:20:00",
+    "arrivalTime": "2027-02-15T09:05:00",
+    "durationSeconds": 6300,
+    "stops": 0,
+    "route": [
+     "BCN",
+     "MXP"
+    ],
+    "cabinClass": "Economy",
+    "segments": [
+     {
+      "from": "BCN",
+      "to": "MXP",
+      "fromCity": "Barcellona",
+      "toCity": "Milano",
+      "fromName": "Aeroporto di Barcellona-El Prat",
+      "toName": "Aeroporto di Milano-Malpensa",
+      "fromCountry": "Spagna",
+      "toCountry": "Italia",
+      "departureTime": "2027-02-15T07:20:00",
+      "arrivalTime": "2027-02-15T09:05:00",
+      "durationSeconds": 6300,
+      "carrier": "U2",
+      "carrierName": "easyJet",
+      "flightNumber": "U23750",
+      "cabinClass": "Economy"
+     }
+    ]
+   }
+  }
+ ],
+ "searchTimeMs": 3810,
+ "error": null
+}

@@ -1,0 +1,41 @@
+{
+ "latitude": 41.358154,
+ "longitude": 2.1067147,
+ "generationtime_ms": 0.16033649444580078,
+ "utc_offset_seconds": 3600,
+ "timezone": "Europe/Madrid",
+ "timezone_abbreviation": "GMT+1",
+ "elevation": 44,
+ "daily_units": {
+  "time": "iso8601",
+  "temperature_2m_max": "°C",
+  "temperature_2m_min": "°C",
+  "precipitation_sum": "mm"
+ },
+ "daily": {
+  "time": [
+   "2026-12-10",
+   "2026-12-11",
+   "2026-12-12",
+   "2026-12-13"
+  ],
+  "temperature_2m_max": [
+   14.5,
+   17,
+   14.6,
+   11.2
+  ],
+  "temperature_2m_min": [
+   6.3,
+   5.9,
+   5.8,
+   1.8
+  ],
+  "precipitation_sum": [
+   0,
+   0,
+   0,
+   0
+  ]
+ }
+}

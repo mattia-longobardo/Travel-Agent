@@ -1,5 +1,7 @@
 import json, pytest
-from app.agent.nodes.flight import flight_node, normalize_flights
+from app.agent.providers import ProviderRegistry
+from app.agent.nodes.flight import flight_node
+from app.agent.providers.lastminute import normalize_flights
 
 
 def test_normalize_flights_parses_price():
@@ -74,7 +76,7 @@ async def test_flight_node_calls_mcp_per_destination():
     mcp = FakeMcp(real)
     state = {"origin_iata": ["MXP"], "date_from": "2026-08-18", "date_to": "2026-08-25",
              "adults": 3, "destinations": [{"iata": "TFS"}, {"iata": "LPA"}]}
-    out = await flight_node(state, mcp=mcp)
+    out = await flight_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     assert set(out["flights"].keys()) == {"TFS", "LPA"}
     assert out["flights"]["TFS"][0]["price_per_person"] == 405.74
     assert out["flights"]["TFS"][0]["departure_iata"] == "MXP"
@@ -91,7 +93,7 @@ async def test_flight_node_ignores_accommodation_area_and_keeps_city_iata():
     state = {"origin_iata": ["MXP"], "date_from": "2026-08-18", "date_to": "2026-08-25",
              "adults": 1, "accommodation_area": "Trastevere",
              "destinations": [{"iata": "ROM", "name": "Roma"}]}
-    await flight_node(state, mcp=mcp)
+    await flight_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     assert len(mcp.calls) == 1
     assert mcp.calls[0][1]["arrival"] == "ROM"
 
@@ -102,7 +104,7 @@ async def test_flight_node_searches_every_origin_and_tags_departure():
     mcp = PerOriginMcp({"MXP": 30000, "BGY": 20000})
     state = {"origin_iata": ["MXP", "BGY"], "date_from": "2026-08-18", "date_to": "2026-08-25",
              "adults": 1, "destinations": [{"iata": "TFS"}]}
-    out = await flight_node(state, mcp=mcp)
+    out = await flight_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     offers = out["flights"]["TFS"]
     # Kept offers from BOTH origins (one MCP call per (origin, slot) = 2 calls, 1 slot).
     assert len(mcp.calls) == 2

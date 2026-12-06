@@ -1,9 +1,10 @@
 import json, pytest
-from app.agent.nodes.package import (
+from app.agent.providers import ProviderRegistry
+from app.agent.nodes.package import package_node
+from app.agent.providers.lastminute import (
     flight_details_summary,
     flight_summary_has_times,
     normalize_packages,
-    package_node,
 )
 
 
@@ -146,7 +147,7 @@ async def test_package_node_per_destination_uses_eur_lang():
     mcp = FakeMcp(real)
     state = {"origin_iata": ["MXP"], "date_from": "2026-08-18", "date_to": "2026-08-25",
              "adults": 2, "min_stars": 4, "destinations": [{"iata": "LPA"}]}
-    out = await package_node(state, mcp=mcp)
+    out = await package_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     assert out["packages"]["LPA"][0]["price_per_person"] == 600.0
     assert mcp.calls[0][1]["lang"] == "it" and mcp.calls[0][1]["destination"] == "LPA"
     assert mcp.calls[0][1]["adults"] == "2"  # package tool requires adults as a string
@@ -167,7 +168,7 @@ async def test_package_node_applies_requested_accommodation_filter(requested, mc
     state = {"origin_iata": ["MXP"], "date_from": "2026-08-18", "date_to": "2026-08-25",
              "adults": 2, "accommodation_type": requested,
              "destinations": [{"iata": "LPA"}]}
-    out = await package_node(state, mcp=mcp)
+    out = await package_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     assert len(mcp.calls) == 1
     assert mcp.calls[0][1]["accommodation_type"] == mcp_filter
     assert out["packages"]["LPA"][0]["accommodation_kind"] == requested
@@ -179,6 +180,6 @@ async def test_package_node_skips_generic_city_packages_when_area_is_requested()
     state = {"origin_iata": ["MXP"], "date_from": "2026-08-18", "date_to": "2026-08-25",
              "adults": 2, "accommodation_type": "both", "accommodation_area": "Trastevere",
              "destinations": [{"iata": "ROM", "name": "Roma"}]}
-    out = await package_node(state, mcp=mcp)
+    out = await package_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     assert mcp.calls == []
     assert out["packages"] == {"ROM": []}

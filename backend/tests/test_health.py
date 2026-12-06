@@ -20,7 +20,7 @@ class _Mcp:
         self.calls += 1
         if self.fail:
             raise ConnectionError("403")
-        return ["lastminute__search_flights"]
+        return {"lastminute": 7}
 
 
 async def _admin(c):
@@ -41,6 +41,22 @@ async def test_health_mcp(monkeypatch, app_client, fail, code, status):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("providers,code,status", [
+    ({"lastminute": 7, "kiwi": 1}, 200, "ok"),
+    ({"lastminute": 7, "kiwi": "disabled"}, 200, "degraded"),
+    ({"lastminute": "unavailable", "kiwi": "disabled"}, 503, "unavailable"),
+])
+async def test_health_mcp_per_provider(monkeypatch, app_client, providers, code, status):
+    class Mcp:
+        async def health(self):
+            return providers
+    monkeypatch.setattr("app.main.get_mcp", lambda: Mcp())
+    await _admin(app_client)
+    r = await app_client.get("/api/health/mcp")
+    assert (r.status_code, r.json()["status"], r.json()["providers"]) == (code, status, providers)
+
+
+@pytest.mark.asyncio
 async def test_health_mcp_requires_admin(monkeypatch, app_client):
     mcp = _Mcp()
     monkeypatch.setattr("app.main.get_mcp", lambda: mcp)
@@ -54,7 +70,7 @@ class _SlowMcp(_Mcp):
     async def health(self):
         self.calls += 1
         await asyncio.sleep(0.05)
-        return ["t"]
+        return {"lastminute": 1}
 
 
 @pytest.mark.asyncio

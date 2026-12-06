@@ -331,3 +331,29 @@ test("package card states explicitly when package times are unavailable", () => 
   render(<PackageCard data={{ ...data, flight_summary: "Orari non disponibili · Compagnia EasyJet" }} />);
   expect(screen.getByText(/orari non disponibili.*EasyJet/i)).toBeInTheDocument();
 });
+
+test("shows the providers, the weather and the car rental marked as affiliate", () => {
+  render(
+    <PackageCard
+      data={{
+        ...data,
+        kind: "separate",
+        flight_provider: "kiwi",
+        hotel_provider: "trivago",
+        hotel_advertiser: "Booking.com",
+        weather: { kind: "last_year", t_max: 16, t_min: 9, rain_mm: 18.7, rain_days: 1 },
+        car_rental: { price_total: 27.24, name: "Fiat 500", vendor: "OK Mobility", url: "https://mcp.octotrip.app/r/x", affiliate: true },
+      }}
+    />
+  );
+  expect(screen.getByText("Fonti: volo Kiwi.com · hotel trivago (Booking.com)")).toBeInTheDocument();
+  expect(screen.getByText(/stesse date dell'anno scorso: 9–16 °C, 1 giorno di pioggia/)).toBeInTheDocument();
+  const car = screen.getByRole("link", { name: /link affiliato/i });
+  expect(car).toHaveAttribute("href", "https://mcp.octotrip.app/r/x");
+  expect(car).toHaveAttribute("rel", expect.stringContaining("sponsored"));
+});
+
+test("a lastminute package shows one source", () => {
+  render(<PackageCard data={{ ...data, flight_provider: "lastminute", hotel_provider: "lastminute" }} />);
+  expect(screen.getByText("Fonte: lastminute.com")).toBeInTheDocument();
+});

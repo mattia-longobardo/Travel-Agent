@@ -36,6 +36,8 @@ async def _mcp_readiness() -> None:
         async with asyncio.timeout(MCP_STARTUP_TIMEOUT):
             tools = await get_mcp().list_tools()
         log.info("MCP ready: %d tools", len(tools))
+        for server, reason in getattr(get_mcp(), "disabled", {}).items():
+            log.error("MCP provider %s disabled at start-up: %s", server, reason)
     except Exception as exc:
         log.warning("MCP not ready at start-up: %s", type(exc).__name__)
 
@@ -85,7 +87,7 @@ def create_app() -> FastAPI:
     async def health():
         return {"status": "ok"}
 
-    # Separate from /api/health on purpose: a lastminute outage must not mark the container
+    # Separate from /api/health on purpose: a provider outage must not mark the container
     # unhealthy (autoheal would restart it for nothing). Admin only and single-flight with a
     # 30 s cache, so the probe can't be used to flood the upstream MCP.
     mcp_health: dict = {"at": 0.0, "body": None}
@@ -98,14 +100,19 @@ def create_app() -> FastAPI:
             if mcp_health["body"] is None or now - mcp_health["at"] > MCP_HEALTH_TTL:
                 try:
                     async with asyncio.timeout(20):
-                        tools = await get_mcp().health()
-                    body = {"status": "ok", "tools": len(tools)}
+                        providers = await get_mcp().health()
                 except Exception as exc:
                     log.warning("MCP health check failed: %s", type(exc).__name__)
-                    body = {"status": "unavailable"}
+                    providers = {}
+                up = [n for n in providers.values() if isinstance(n, int)]
+                # ok: every provider answers; degraded: some do (200, searches still run);
+                # unavailable: none does.
+                status = ("ok" if up and len(up) == len(providers)
+                          else "degraded" if up else "unavailable")
+                body = {"status": status, "tools": sum(up), "providers": providers}
                 mcp_health.update(at=now, body=body)
             body = mcp_health["body"]
-        return JSONResponse(body, status_code=200 if body["status"] == "ok" else 503)
+        return JSONResponse(body, status_code=503 if body["status"] == "unavailable" else 200)
 
     app.include_router(auth.router)
     app.include_router(admin.router)

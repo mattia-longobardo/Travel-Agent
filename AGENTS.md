@@ -32,6 +32,7 @@ Follow skill `coding-hygiene` and the "Coding hygiene" section of `/home/mattia/
 | Changed files | Module | Command | Used by |
 |---|---|---|---|
 | `backend/**` | `backend/tests/` | `cd backend && uv run --frozen --extra dev pytest -q` | — |
+| `backend/app/agent/providers/**`, `backend/app/agent/mcp_manager.py`, `backend/tests/fixtures/mcp/**` | provider contracts | `cd backend && uv run --frozen --extra dev pytest -q tests/test_providers.py tests/test_provider_lastminute_cards.py tests/test_mcp_manager.py` | `backend/tests/` (nodes) |
 | `frontend/**` | `frontend/__tests__/` | `cd frontend && npm test` | — |
 
 ## Critical or shared code
@@ -40,7 +41,7 @@ A file in this list starts the full suite:
 
 - Data: `backend/alembic/**`, `backend/app/models.py`
 - Auth: `backend/app/security.py`, `backend/app/sessions.py`, `frontend/middleware.ts`
-- Dependencies: `backend/pyproject.toml`, `backend/uv.lock`, `frontend/package.json`, `frontend/package-lock.json`, `Dockerfile`
+- Dependencies: `backend/pyproject.toml`, `backend/uv.lock`, `frontend/package.json`, `frontend/package-lock.json`, `backend/mcp-servers/**`, `Dockerfile`
 - CI: `Makefile`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`
 
 ## Release and deploy
@@ -61,7 +62,7 @@ All must pass, with timeout `300s` (GitOps `--wait`):
 1. Active version: step 4 above.
 2. Essential dependencies: `docker inspect -f '{{.State.Health.Status}}' travel-agent` = `healthy` (the entrypoint stops on a failed migration).
 3. Functional flow: `curl -fsS https://travel.longobardo.me/api/health` returns `{"status":"ok"}` and `https://travel.longobardo.me/login` returns `200`.
-4. External search (informative, does not block the deploy): `GET /api/health/mcp` is admin only: from the internet without a session it returns `401`; with an admin session it returns `{"status":"ok",...}` or `503` when the lastminute MCP is not reachable.
+4. External search (informative, does not block the deploy): `GET /api/health/mcp` is admin only: from the internet without a session it returns `401`; with an admin session it returns `{"status":"ok","providers":{...}}` (every provider answers), `"degraded"` (200, some providers down or `disabled` by a changed `tools/list` hash) or `503` when no provider answers.
 
 ## Rollback and notification
 
@@ -69,6 +70,13 @@ All must pass, with timeout `300s` (GitOps `--wait`):
 - Data: shared PostgreSQL, no backup of its own; a migration is restored only from a dump taken before the deploy (`git-policy` §6 #1).
 - Agent state: at start-up `AsyncPostgresSaver.setup()` creates or migrates the `checkpoint_*` tables in the `travel` DB (not Alembic). A rollback to a version with `MemorySaver` leaves them unused. A daily job deletes orphan and inactive threads (README "Data retention").
 - Notification: `homelab-notify travel-agent "<text>"`
+
+## Search providers (MCP)
+
+- Versions and conditions come from the Security Gatekeeper verdict: fli commit `f43a92d` (Dockerfile), `open-meteo-mcp-server@2.5.7` (`backend/mcp-servers/open-meteo/package-lock.json`), `tools/list` pins of Kiwi, trivago and OctoTrip (`manifest_sha256` in their adapters). A new version or a new pin needs a new verdict: do not let Dependabot or a manual bump change them.
+- A provider `disabled` in `/api/health/mcp` means its `tools/list` changed upstream: ask the Security Gatekeeper, then update `manifest_sha256` and `tests/fixtures/mcp/<provider>/tools_list.json`.
+- Switch a provider off without a release: remove it from `MCP_PROVIDERS` in Infisical and recreate the container.
+- The two stdio servers add ~250 MB of RSS (fli ~130 MB, Open-Meteo ~115 MB): the homelab `mem_limit` must be at least `1g`.
 
 ## Exceptions to the skill
 

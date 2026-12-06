@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # ==============================================================================
 # Stage 1: Build Next.js Frontend
 # ==============================================================================
@@ -40,6 +41,14 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
 COPY backend/pyproject.toml backend/uv.lock ./backend/
 RUN cd backend && uv sync --frozen --no-dev --no-cache
 COPY backend/app ./backend/app
+
+# Search MCP servers run by the backend as stdio subprocesses (backend/app/agent/providers).
+# fli (Google Flights): the commit approved by the Security Gatekeeper, locked dependencies.
+ADD --keep-git-dir=false https://github.com/punitarani/fli.git#f43a92d85fcab34d80ea822c6cb0870aaeb33d90 /opt/fli
+RUN cd /opt/fli && uv sync --frozen --no-dev --extra mcp --no-cache
+# Open-Meteo: open-meteo-mcp-server 2.5.7 from the lockfile, without install scripts.
+COPY backend/mcp-servers/open-meteo/package.json backend/mcp-servers/open-meteo/package-lock.json /opt/open-meteo-mcp/
+RUN cd /opt/open-meteo-mcp && npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY backend/alembic ./backend/alembic
 COPY backend/alembic.ini ./backend/
 

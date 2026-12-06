@@ -1,0 +1,8 @@
+{
+  "name": "travel-agent-open-meteo-mcp",
+  "private": true,
+  "description": "Pinned Open-Meteo MCP server (stdio), installed with npm ci.",
+  "dependencies": {
+    "open-meteo-mcp-server": "2.5.7"
+  }
+}

@@ -1,0 +1,249 @@
+{
+ "success": true,
+ "flights": [
+  {
+   "price": 48.0,
+   "currency": "EUR",
+   "legs": [
+    {
+     "departure_airport": "Bergamo / Orio Al Serio Airport",
+     "arrival_airport": "Barcelona International Airport",
+     "departure_time": "2027-02-12T22:45:00",
+     "arrival_time": "2027-02-13T00:30:00",
+     "duration": 105,
+     "airline": "Ryanair",
+     "airline_code": "FR",
+     "flight_number": "847",
+     "departure_airport_name": "Milan Bergamo Airport",
+     "arrival_airport_name": "Aeroporto di Barcellona",
+     "aircraft": "Boeing 737",
+     "legroom": "76 centimetri",
+     "cabin": "ECONOMY",
+     "amenities": {
+      "legroom_rating": 1,
+      "seat_quality": "average",
+      "legroom_inches": 76
+     }
+    },
+    {
+     "departure_airport": "Barcelona International Airport",
+     "arrival_airport": "Bergamo / Orio Al Serio Airport",
+     "departure_time": "2027-02-15T07:55:00",
+     "arrival_time": "2027-02-15T09:40:00",
+     "duration": 105,
+     "airline": "Ryanair",
+     "airline_code": "FR",
+     "flight_number": "846",
+     "departure_airport_name": "Aeroporto di Barcellona",
+     "arrival_airport_name": "Milan Bergamo Airport",
+     "aircraft": "Boeing 737",
+     "legroom": "76 centimetri",
+     "cabin": "ECONOMY",
+     "amenities": {
+      "legroom_rating": 1,
+      "seat_quality": "average",
+      "legroom_inches": 76
+     }
+    }
+   ],
+   "primary_airline_name": "Ryanair",
+   "primary_airline": "FR",
+   "return_flight": {
+    "primary_airline_name": "Ryanair",
+    "primary_airline": "FR"
+   },
+   "booking_url": "https://www.google.com/travel/flights/booking?tfs=CBwQAho_EgoyMDI3LTAyLTEyIh8KA0JHWRIKMjAyNy0wMi0xMhoDQkNOKgJGUjIDODQ3agcIARIDQkdZcgcIARIDQkNOGj8SCjIwMjctMDItMTUiHwoDQkNOEgoyMDI3LTAyLTE1GgNCR1kqAkZSMgM4NDZqBwgBEgNCQ05yBwgBEgNCR1lAAUgBcAGCAQsI____________AZgBAQ&curr=EUR&hl=it&gl=IT"
+  },
+  {
+   "price": 48.0,
+   "currency": "EUR",
+   "legs": [
+    {
+     "departure_airport": "Bergamo / Orio Al Serio Airport",
+     "arrival_airport": "Barcelona International Airport",
+     "departure_time": "2027-02-12T22:45:00",
+     "arrival_time": "2027-02-13T00:30:00",
+     "duration": 105,
+     "airline": "Ryanair",
+     "airline_code": "FR",
+     "flight_number": "847",
+     "departure_airport_name": "Milan Bergamo Airport",
+     "arrival_airport_name": "Aeroporto di Barcellona",
+     "aircraft": "Boeing 737",
+     "legroom": "76 centimetri",
+     "cabin": "ECONOMY",
+     "amenities": {
+      "legroom_rating": 1,
+      "seat_quality": "average",
+      "legroom_inches": 76
+     }
+    },
+    {
+     "departure_airport": "Barcelona International Airport",
+     "arrival_airport": "Bergamo / Orio Al Serio Airport",
+     "departure_time": "2027-02-15T13:55:00",
+     "arrival_time": "2027-02-15T15:40:00",
+     "duration": 105,
+     "airline": "Ryanair",
+     "airline_code": "FR",
+     "flight_number": "3143",
+     "departure_airport_name": "Aeroporto di Barcellona",
+     "arrival_airport_name": "Milan Bergamo Airport",
+     "aircraft": "Boeing 737",
+     "legroom": "76 centimetri",
+     "cabin": "ECONOMY",
+     "amenities": {
+      "legroom_rating": 1,
+      "seat_quality": "average",
+      "legroom_inches": 76
+     }
+    }
+   ],
+   "primary_airline_name": "Ryanair",
+   "primary_airline": "FR",
+   "return_flight": {
+    "primary_airline_name": "Ryanair",
+    "primary_airline": "FR"
+   },
+   "booking_url": "https://www.google.com/travel/flights/booking?tfs=CBwQAho_EgoyMDI3LTAyLTEyIh8KA0JHWRIKMjAyNy0wMi0xMhoDQkNOKgJGUjIDODQ3agcIARIDQkdZcgcIARIDQkNOGkASCjIwMjctMDItMTUiIAoDQkNOEgoyMDI3LTAyLTE1GgNCR1kqAkZSMgQzMTQzagcIARIDQkNOcgcIARIDQkdZQAFIAXABggELCP___________wGYAQE&curr=EUR&hl=it&gl=IT"
+  },
+  {
+   "price": 48.0,
+   "currency": "EUR",
+   "legs": [
+    {
+     "departure_airport": "Bergamo / Orio Al Serio Airport",
+     "arrival_airport": "Barcelona International Airport",
+     "departure_time": "2027-02-12T22:45:00",
+     "arrival_time": "2027-02-13T00:30:00",
+     "duration": 105,
+     "airline": "Ryanair",
+     "airline_code": "FR",
+     "flight_number": "847",
+     "departure_airport_name": "Milan Bergamo Airport",
+     "arrival_airport_name": "Aeroporto di Barcellona",
+     "aircraft": "Boeing 737",
+     "legroom": "76 centimetri",
+     "cabin": "ECONOMY",
+     "amenities": {
+      "legroom_rating": 1,
+      "seat_quality": "average",
+      "legroom_inches": 76
+     }
+    },
+    {
+     "departure_airport": "Barcelona International Airport",
+     "arrival_airport": "Bergamo / Orio Al Serio Airport",
+     "departure_time": "2027-02-15T18:40:00",
+     "arrival_time": "2027-02-15T20:25:00",
+     "duration": 105,
+     "airline": "Ryanair",
+     "airline_code": "FR",
+     "flight_number": "3320",
+     "departure_airport_name": "Aeroporto di Barcellona",
+     "arrival_airport_name": "Milan Bergamo Airport",
+     "aircraft": "Boeing 737",
+     "legroom": "76 centimetri",
+     "cabin": "ECONOMY",
+     "amenities": {
+      "legroom_rating": 1,
+      "seat_quality": "average",
+      "legroom_inches": 76
+     }
+    }
+   ],
+   "primary_airline_name": "Ryanair",
+   "primary_airline": "FR",
+   "return_flight": {
+    "primary_airline_name": "Ryanair",
+    "primary_airline": "FR"
+   },
+   "booking_url": "https://www.google.com/travel/flights/booking?tfs=CBwQAho_EgoyMDI3LTAyLTEyIh8KA0JHWRIKMjAyNy0wMi0xMhoDQkNOKgJGUjIDODQ3agcIARIDQkdZcgcIARIDQkNOGkASCjIwMjctMDItMTUiIAoDQkNOEgoyMDI3LTAyLTE1GgNCR1kqAkZSMgQzMzIwagcIARIDQkNOcgcIARIDQkdZQAFIAXABggELCP___________wGYAQE&curr=EUR&hl=it&gl=IT"
+  },
+  {
+   "price": 52.0,
+   "currency": "EUR",
+   "legs": [
+    {
+     "departure_airport": "Malpensa International Airport",
+     "arrival_airport": "Barcelona International Airport",
+     "departure_time": "2027-02-12T21:05:00",
+     "arrival_time": "2027-02-12T22:45:00",
+     "duration": 100,
+     "airline": "easyJet",
+     "airline_code": "U2",
+     "flight_number": "7156",
+     "departure_airport_name": "Aeroporto di Milano Malpensa",
+     "arrival_airport_name": "Aeroporto di Barcellona",
+     "aircraft": "Airbus A319",
+     "cabin": "ECONOMY"
+    },
+    {
+     "departure_airport": "Barcelona International Airport",
+     "arrival_airport": "Malpensa International Airport",
+     "departure_time": "2027-02-15T07:20:00",
+     "arrival_time": "2027-02-15T09:05:00",
+     "duration": 105,
+     "airline": "easyJet",
+     "airline_code": "U2",
+     "flight_number": "3750",
+     "departure_airport_name": "Aeroporto di Barcellona",
+     "arrival_airport_name": "Aeroporto di Milano Malpensa",
+     "aircraft": "Airbus A319",
+     "cabin": "ECONOMY"
+    }
+   ],
+   "primary_airline_name": "easyJet",
+   "primary_airline": "U2",
+   "return_flight": {
+    "primary_airline_name": "easyJet",
+    "primary_airline": "U2"
+   },
+   "booking_url": "https://www.google.com/travel/flights/booking?tfs=CBwQAhpAEgoyMDI3LTAyLTEyIiAKA01YUBIKMjAyNy0wMi0xMhoDQkNOKgJVMjIENzE1NmoHCAESA01YUHIHCAESA0JDThpAEgoyMDI3LTAyLTE1IiAKA0JDThIKMjAyNy0wMi0xNRoDTVhQKgJVMjIEMzc1MGoHCAESA0JDTnIHCAESA01YUEABSAFwAYIBCwj___________8BmAEB&curr=EUR&hl=it&gl=IT"
+  },
+  {
+   "price": 52.0,
+   "currency": "EUR",
+   "legs": [
+    {
+     "departure_airport": "Malpensa International Airport",
+     "arrival_airport": "Barcelona International Airport",
+     "departure_time": "2027-02-12T21:05:00",
+     "arrival_time": "2027-02-12T22:45:00",
+     "duration": 100,
+     "airline": "easyJet",
+     "airline_code": "U2",
+     "flight_number": "7156",
+     "departure_airport_name": "Aeroporto di Milano Malpensa",
+     "arrival_airport_name": "Aeroporto di Barcellona",
+     "aircraft": "Airbus A319",
+     "cabin": "ECONOMY"
+    },
+    {
+     "departure_airport": "Barcelona International Airport",
+     "arrival_airport": "Malpensa International Airport",
+     "departure_time": "2027-02-15T13:05:00",
+     "arrival_time": "2027-02-15T14:45:00",
+     "duration": 100,
+     "airline": "easyJet",
+     "airline_code": "U2",
+     "flight_number": "7151",
+     "departure_airport_name": "Aeroporto di Barcellona",
+     "arrival_airport_name": "Aeroporto di Milano Malpensa",
+     "aircraft": "Airbus A319",
+     "cabin": "ECONOMY"
+    }
+   ],
+   "primary_airline_name": "easyJet",
+   "primary_airline": "U2",
+   "return_flight": {
+    "primary_airline_name": "easyJet",
+    "primary_airline": "U2"
+   },
+   "booking_url": "https://www.google.com/travel/flights/booking?tfs=CBwQAhpAEgoyMDI3LTAyLTEyIiAKA01YUBIKMjAyNy0wMi0xMhoDQkNOKgJVMjIENzE1NmoHCAESA01YUHIHCAESA0JDThpAEgoyMDI3LTAyLTE1IiAKA0JDThIKMjAyNy0wMi0xNRoDTVhQKgJVMjIENzE1MWoHCAESA0JDTnIHCAESA01YUEABSAFwAYIBCwj___________8BmAEB&curr=EUR&hl=it&gl=IT"
+  }
+ ],
+ "count": 17,
+ "trip_type": "ROUND_TRIP",
+ "booking_url": "https://www.google.com/travel/flights?q=Flights%20from%20MXP%20to%20BCN%20on%202027-02-12%20through%202027-02-15&curr=EUR&hl=it&gl=IT"
+}

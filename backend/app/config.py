@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     search_cache_redis_db: int = 8
     search_cache_ttl_secs: int = Field(default=900, ge=0)
     lastminute_mcp_url: str = "https://mcp.lastminute.com/mcp"
+    # Search providers (app/agent/providers): remove a name to switch a provider off.
+    mcp_providers: str = "lastminute,kiwi,fli,trivago,openmeteo,octotrip"
+    # Self-hosted stdio servers, installed in the image by the Dockerfile; empty = off.
+    fli_mcp_command: str = "/opt/fli/.venv/bin/fli-mcp"
+    open_meteo_mcp_command: str = "node /opt/open-meteo-mcp/node_modules/open-meteo-mcp-server/dist/index.js"
     admin_username: str = "admin"
     admin_password: str = Field(min_length=12)
     admin_email: str = "admin@example.com"

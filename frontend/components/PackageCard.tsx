@@ -7,6 +7,28 @@ import {
   accommodationWarnings,
 } from "@/components/AccommodationViewButton";
 
+const PROVIDER_LABEL: Record<string, string> = {
+  lastminute: "lastminute.com",
+  kiwi: "Kiwi.com",
+  fli: "Google Flights",
+  trivago: "trivago",
+};
+
+function providerLine(data: PackageCardData, accommodation: string): string {
+  const flight = data.flight_provider ? PROVIDER_LABEL[data.flight_provider] ?? data.flight_provider : "";
+  let stay = data.hotel_provider ? PROVIDER_LABEL[data.hotel_provider] ?? data.hotel_provider : "";
+  if (stay && data.hotel_advertiser) stay += ` (${data.hotel_advertiser})`;
+  if (flight && flight === stay) return `Fonte: ${flight}`;
+  const parts = [flight ? `volo ${flight}` : "", stay ? `${accommodation.toLowerCase()} ${stay}` : ""].filter(Boolean);
+  return parts.length ? `Fonti: ${parts.join(" · ")}` : "";
+}
+
+function weatherLine(w: NonNullable<PackageCardData["weather"]>): string {
+  const rain = w.rain_days === 0 ? "senza pioggia" : `${w.rain_days} ${w.rain_days === 1 ? "giorno" : "giorni"} di pioggia`;
+  const when = w.kind === "forecast" ? "Meteo previsto" : "Meteo nelle stesse date dell'anno scorso";
+  return `${when}: ${w.t_min}–${w.t_max} °C, ${rain}`;
+}
+
 const BADGE_LABEL: Record<string, string> = {
   best_value: "Miglior valore",
   cheapest: "Più economico",
@@ -104,6 +126,21 @@ export function PackageCard({ data }: { data: PackageCardData }) {
           {isFlightOnly ? "Andata e ritorno" : `${data.nights} notti`}
           {dateRange ? ` · ${dateRange}` : ""}
         </p>
+        {providerLine(data, accommodation) ? (
+          <p className="text-xs text-board-muted">{providerLine(data, accommodation)}</p>
+        ) : null}
+        {data.weather ? <p className="text-sm text-board-muted">{weatherLine(data.weather)}</p> : null}
+        {data.car_rental && safeHref(data.car_rental.url) ? (
+          <p className="text-sm text-board-muted">
+            Auto a noleggio da {Math.round(data.car_rental.price_total)} € in totale
+            {data.car_rental.name ? ` (${[data.car_rental.name, data.car_rental.vendor].filter(Boolean).join(", ")})` : ""}
+            {" · "}
+            <a href={safeHref(data.car_rental.url)} target="_blank" rel="sponsored noopener noreferrer"
+              className="underline underline-offset-2 hover:text-white">
+              Vedi l&apos;auto su OctoTrip (link affiliato)
+            </a>
+          </p>
+        ) : null}
         {warnings.length > 0 ? (
           <ul className="mt-1 flex flex-col gap-1 text-sm text-sign">
             {warnings.map((w) => (

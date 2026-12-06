@@ -173,7 +173,7 @@ def test_graph_models_come_from_settings(monkeypatch):
     seen = {}
     monkeypatch.setattr(deps, "get_openai", lambda: object())
     monkeypatch.setattr(deps, "build_graph",
-                        lambda llm, mcp, checkpointer=None, llm_fast=None:
+                        lambda llm, mcp, checkpointer=None, llm_fast=None, providers=None:
                         seen.update(llm=llm, fast=llm_fast))
     deps.get_graph.cache_clear()
     try:

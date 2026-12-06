@@ -1,0 +1,1063 @@
+[
+ {
+  "name": "search_flights",
+  "title": "Search Flights",
+  "description": "Search for flights between two airports on a specific date.\n\nReturns a list of available flights with prices, durations, and leg details.\nSupports one-way and round-trip searches with various filtering options.\n\nOn failure (`success: false`), the response also carries `error_type`\n(e.g. `validation_error`, `timeout`, `parse_error`) and a `retryable`\nbool — classify the failure from `error_type` instead of parsing the\n`error` message text. The client has already retried internally with\nbackoff; if `retryable` is true, retry at most once or twice more with\nyour own exponential backoff in seconds (429 means slow down further).",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "origin": {
+     "description": "Departure airport IATA code(s), comma-separated for multiple (e.g., 'JFK' or 'JFK,LGA')",
+     "type": "string"
+    },
+    "destination": {
+     "description": "Arrival airport IATA code(s), comma-separated for multiple (e.g., 'LHR' or 'LHR,CDG')",
+     "type": "string"
+    },
+    "departure_date": {
+     "description": "Travel date in YYYY-MM-DD format",
+     "type": "string"
+    },
+    "return_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Return date in YYYY-MM-DD format (omit for one-way)"
+    },
+    "departure_window": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Departure time window in 'HH-HH' 24h format (e.g., '6-20')"
+    },
+    "airlines": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter by airline IATA codes (e.g., ['BA', 'AA'])"
+    },
+    "cabin_class": {
+     "default": "ECONOMY",
+     "description": "Cabin class: ECONOMY, PREMIUM_ECONOMY, BUSINESS, FIRST",
+     "type": "string"
+    },
+    "max_stops": {
+     "default": "ANY",
+     "description": "Maximum stops: ANY, NON_STOP, ONE_STOP, TWO_PLUS_STOPS",
+     "type": "string"
+    },
+    "sort_by": {
+     "default": "CHEAPEST",
+     "description": "Sort by: TOP_FLIGHTS, BEST, CHEAPEST, DEPARTURE_TIME, ARRIVAL_TIME, DURATION, EMISSIONS",
+     "type": "string"
+    },
+    "passengers": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Number of adult passengers"
+    },
+    "children": {
+     "default": 0,
+     "description": "Number of children (ages 2-11)",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "infants_in_seat": {
+     "default": 0,
+     "description": "Number of infants (under 2) occupying their own seat",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "infants_on_lap": {
+     "default": 0,
+     "description": "Number of lap infants (under 2, no seat)",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "exclude_basic_economy": {
+     "default": false,
+     "description": "Exclude basic economy fares from results. Currently ignored by the search-page transport (logged as a warning).",
+     "type": "boolean"
+    },
+    "emissions": {
+     "default": "ALL",
+     "description": "Filter by emissions level: ALL or LESS. Currently ignored by the search-page transport (logged as a warning).",
+     "type": "string"
+    },
+    "checked_bags": {
+     "default": 0,
+     "description": "Number of checked bags in price (0-2). Currently ignored by the search-page transport (logged as a warning).",
+     "maximum": 2,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "carry_on": {
+     "default": false,
+     "description": "Include carry-on bag fee in displayed price. Currently ignored by the search-page transport (logged as a warning).",
+     "type": "boolean"
+    },
+    "show_all_results": {
+     "default": true,
+     "description": "Return all available results instead of curated ~30",
+     "type": "boolean"
+    },
+    "currency": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ISO 4217 currency code (USD, EUR, GBP, JPY...) for prices. When omitted, Google picks based on locale."
+    },
+    "language": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Optional BCP-47 language code (e.g., 'en-GB') for the `hl` URL param."
+    },
+    "country": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Optional ISO 3166-1 alpha-2 country code (e.g., 'GB')."
+    },
+    "exclude_airlines": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Airline IATA codes to EXCLUDE from results."
+    },
+    "alliance": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Restrict to alliances: ONEWORLD, SKYTEAM, STAR_ALLIANCE."
+    },
+    "exclude_alliance": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Alliance names to EXCLUDE from results."
+    },
+    "min_layover": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Minimum layover duration in minutes."
+    },
+    "max_layover": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Maximum layover duration in minutes."
+    },
+    "top_n": {
+     "default": 5,
+     "description": "Round-trip only: number of outbound options to expand into return-flight combinations. Cost is `1 + top_n` page fetches. Round-trip results all from one airline? Raise top_n to see more carriers (max 10) — the default sort otherwise only expands the cheapest 5 outbounds, which are often the same carrier. Ignored for one-way searches.",
+     "maximum": 10,
+     "minimum": 1,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "origin",
+    "destination",
+    "departure_date"
+   ],
+   "type": "object"
+  },
+  "outputSchema": {
+   "additionalProperties": true,
+   "type": "object"
+  },
+  "annotations": {
+   "title": "Search Flights",
+   "readOnlyHint": true,
+   "idempotentHint": true
+  },
+  "_meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  }
+ },
+ {
+  "name": "search_dates",
+  "title": "Search Dates",
+  "description": "Find the cheapest travel dates between two airports within a date range.\n\nReturns a list of dates with their prices, useful for flexible travel planning.\nSupports both one-way and round-trip searches.\n\nOn failure (`success: false`), the response also carries `error_type`\n(e.g. `validation_error`, `timeout`, `parse_error`) and a `retryable`\nbool — classify the failure from `error_type` instead of parsing the\n`error` message text. The client has already retried internally with\nbackoff; if `retryable` is true, retry at most once or twice more with\nyour own exponential backoff in seconds (429 means slow down further).",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "origin": {
+     "description": "Departure airport IATA code(s), comma-separated for multiple (e.g., 'JFK' or 'JFK,LGA')",
+     "type": "string"
+    },
+    "destination": {
+     "description": "Arrival airport IATA code(s), comma-separated for multiple (e.g., 'LHR' or 'LHR,CDG')",
+     "type": "string"
+    },
+    "start_date": {
+     "description": "Start of date range in YYYY-MM-DD format",
+     "type": "string"
+    },
+    "end_date": {
+     "description": "End of date range in YYYY-MM-DD format. A range may span at most 93 dates; each date costs its own page fetch.",
+     "type": "string"
+    },
+    "trip_duration": {
+     "default": 3,
+     "description": "Trip duration in days for round-trips",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "is_round_trip": {
+     "default": false,
+     "description": "Search for round-trip flights",
+     "type": "boolean"
+    },
+    "airlines": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter by airline IATA codes (e.g., ['BA', 'AA'])"
+    },
+    "cabin_class": {
+     "default": "ECONOMY",
+     "description": "Cabin class: ECONOMY, PREMIUM_ECONOMY, BUSINESS, FIRST",
+     "type": "string"
+    },
+    "max_stops": {
+     "default": "ANY",
+     "description": "Maximum stops: ANY, NON_STOP, ONE_STOP, TWO_PLUS_STOPS",
+     "type": "string"
+    },
+    "departure_window": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Departure time window in 'HH-HH' 24h format (e.g., '6-20')"
+    },
+    "sort_by_price": {
+     "default": false,
+     "description": "Sort results by price (lowest first)",
+     "type": "boolean"
+    },
+    "passengers": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Number of adult passengers"
+    },
+    "children": {
+     "default": 0,
+     "description": "Number of children (ages 2-11)",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "infants_in_seat": {
+     "default": 0,
+     "description": "Number of infants (under 2) occupying their own seat",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "infants_on_lap": {
+     "default": 0,
+     "description": "Number of lap infants (under 2, no seat)",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "currency": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ISO 4217 currency code (USD, EUR, GBP, JPY...) for prices."
+    },
+    "language": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Optional BCP-47 language code (e.g., 'en-GB') for the `hl` URL param."
+    },
+    "country": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Optional ISO 3166-1 alpha-2 country code (e.g., 'GB')."
+    },
+    "exclude_airlines": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Airline IATA codes to EXCLUDE from results."
+    },
+    "alliance": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Restrict to alliances: ONEWORLD, SKYTEAM, STAR_ALLIANCE."
+    },
+    "exclude_alliance": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Alliance names to EXCLUDE from results."
+    },
+    "min_layover": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Minimum layover duration in minutes."
+    },
+    "max_layover": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Maximum layover duration in minutes."
+    }
+   },
+   "required": [
+    "origin",
+    "destination",
+    "start_date",
+    "end_date"
+   ],
+   "type": "object"
+  },
+  "outputSchema": {
+   "additionalProperties": true,
+   "type": "object"
+  },
+  "annotations": {
+   "title": "Search Dates",
+   "readOnlyHint": true,
+   "idempotentHint": true
+  },
+  "_meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  }
+ },
+ {
+  "name": "search_explore",
+  "title": "Explore Destinations",
+  "description": "Discover where you can fly cheaply when the destination is flexible.\n\nUse this when the user asks \"where can I go?\", \"cheapest places to fly\",\nor gives a broad destination like a continent instead of a city. One call\nreturns dozens of destinations with their cheapest fares (some come back\nunpriced — Google found no itinerary matching the filters for them).\n\nFollow up with `search_flights` using a result's `destination_airport`\nand `departure_date` for bookable itineraries; each priced destination\nalso carries a `flights_url` deep link, which for round trips includes\nthe return date.\n\nRound trips need a fixed trip length (e.g. trip_min_nights=7): for a\nrange of nights Google quotes one-way prices. Destinations must be a\nregion, continent or country; for a specific airport use search_flights.\nGoogle intermittently refuses Explore requests; the tool retries a few\ntimes, and a `rejected_error` with `retryable: true` is worth one more\ntry after a few seconds.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "origin": {
+     "description": "Departure airport IATA code (e.g., 'JFK'), or a Google knowledge-graph mid for a city (e.g., '/m/04jpl' for London)",
+     "type": "string"
+    },
+    "departure_date": {
+     "description": "Departure date in YYYY-MM-DD format",
+     "type": "string"
+    },
+    "destination": {
+     "default": "ANYWHERE",
+     "description": "Where to explore: ANYWHERE, EUROPE, SOUTHERN_EUROPE, ASIA, AFRICA, NORTH_AMERICA, SOUTH_AMERICA, OCEANIA, or a knowledge-graph mid for a region or country (e.g., '/m/07ssc' for the UK). Not an airport or city: use search_flights for a specific destination",
+     "type": "string"
+    },
+    "round_trip": {
+     "default": false,
+     "description": "Price round trips instead of one-ways. Requires a fixed trip length: set trip_min_nights (and trip_max_nights, if given) to the same value",
+     "type": "boolean"
+    },
+    "trip_min_nights": {
+     "anyOf": [
+      {
+       "maximum": 23,
+       "minimum": 0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Trip length in nights (round trips must pin one value)"
+    },
+    "trip_max_nights": {
+     "anyOf": [
+      {
+       "maximum": 23,
+       "minimum": 0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Must equal trip_min_nights for round trips"
+    },
+    "max_price": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Maximum price cap for fares"
+    },
+    "cabin_class": {
+     "default": "ECONOMY",
+     "description": "Cabin class: ECONOMY, PREMIUM_ECONOMY, BUSINESS, FIRST",
+     "type": "string"
+    },
+    "max_stops": {
+     "default": "ANY",
+     "description": "Maximum stops: ANY, NON_STOP, ONE_STOP, TWO_PLUS_STOPS",
+     "type": "string"
+    },
+    "airlines": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter by airline IATA codes (e.g., ['BA', 'AA'])"
+    },
+    "exclude_airlines": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Airline IATA codes to EXCLUDE from results."
+    },
+    "alliance": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Restrict to alliances: ONEWORLD, SKYTEAM, STAR_ALLIANCE."
+    },
+    "exclude_alliance": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Alliance names to EXCLUDE from results."
+    },
+    "max_flight_duration": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Maximum flight duration in minutes"
+    },
+    "passengers": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Number of adult passengers"
+    },
+    "currency": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ISO 4217 currency code (USD, EUR, GBP, JPY...) for prices."
+    },
+    "language": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Optional BCP-47 language code (e.g., 'en-GB') for the `hl` URL param."
+    },
+    "country": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Optional ISO 3166-1 alpha-2 country code (e.g., 'GB')."
+    },
+    "sort_by_price": {
+     "default": true,
+     "description": "Sort destinations by price (lowest first)",
+     "type": "boolean"
+    },
+    "limit": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Maximum number of destinations to return"
+    }
+   },
+   "required": [
+    "origin",
+    "departure_date"
+   ],
+   "type": "object"
+  },
+  "outputSchema": {
+   "additionalProperties": true,
+   "type": "object"
+  },
+  "annotations": {
+   "title": "Explore Destinations",
+   "readOnlyHint": true,
+   "idempotentHint": true
+  },
+  "_meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  }
+ },
+ {
+  "name": "get_booking_options",
+  "title": "Get Booking Options",
+  "description": "Get bookable fares (vendor names, prices, and direct booking URLs) for a flight.\n\nRuns a fresh search, selects the itinerary identified by ``flight_numbers``\n(or the top result when omitted), and returns the airline-direct and\nonline-travel-agency options Google surfaces for it — each with a\nclickable ``booking_url``. Use ``search_flights`` first to discover the\nflight numbers, then call this tool to retrieve where and at what price\nit can be booked.\n\nPass the same filters (``sort_by``, ``departure_window``, ``top_n``,\n``exclude_airlines``, ``alliance``, layover/bags/emissions, …) that were\nused for ``search_flights`` so the re-run search reproduces the same result\nset — otherwise, when ``flight_numbers`` is omitted, the priced \"top\nresult\" may differ from the one the user saw, and a flight found only\nbecause ``search_flights`` was called with a higher ``top_n`` may not be\nfound at all.\n\nOn failure (``success: false``, including \"no flight matched\nflight_numbers\"), the response also carries ``error_type`` (e.g.\n``validation_error``, ``rejected_error``) and a ``retryable`` bool —\nclassify the failure from ``error_type`` instead of parsing the\n``error`` message text. The client has already retried internally with\nbackoff; if ``retryable`` is true, retry at most once or twice more\nwith your own exponential backoff in seconds (429 means slow down\nfurther).",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "origin": {
+     "description": "Departure airport IATA code(s), comma-separated for multiple",
+     "type": "string"
+    },
+    "destination": {
+     "description": "Arrival airport IATA code(s), comma-separated for multiple",
+     "type": "string"
+    },
+    "departure_date": {
+     "description": "Travel date in YYYY-MM-DD format",
+     "type": "string"
+    },
+    "flight_numbers": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Flight numbers identifying the itinerary to price, in order, taken from a prior search_flights result (e.g. ['BA178'] one-way, ['AA100', 'AA200'] round-trip). Accepts bare numbers ('178') or airline-prefixed ('BA178'). Omit to price the top result."
+    },
+    "return_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Return date in YYYY-MM-DD format (omit for one-way)"
+    },
+    "cabin_class": {
+     "default": "ECONOMY",
+     "description": "Cabin class: ECONOMY, PREMIUM_ECONOMY, BUSINESS, FIRST",
+     "type": "string"
+    },
+    "max_stops": {
+     "default": "ANY",
+     "description": "Maximum stops: ANY, NON_STOP, ONE_STOP, TWO_PLUS_STOPS",
+     "type": "string"
+    },
+    "passengers": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Number of adult passengers"
+    },
+    "children": {
+     "default": 0,
+     "description": "Number of children (ages 2-11)",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "infants_in_seat": {
+     "default": 0,
+     "description": "Number of infants (under 2) occupying their own seat",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "infants_on_lap": {
+     "default": 0,
+     "description": "Number of lap infants (under 2, no seat)",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "airlines": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter by airline IATA codes (e.g., ['BA', 'AA'])"
+    },
+    "exclude_basic_economy": {
+     "default": false,
+     "description": "Exclude basic economy fares from results. Currently ignored by the search-page transport (logged as a warning).",
+     "type": "boolean"
+    },
+    "currency": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ISO 4217 currency code (USD, EUR, GBP, JPY...) for prices."
+    },
+    "language": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Optional BCP-47 language code (e.g., 'en-GB') for the `hl` URL param."
+    },
+    "country": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Optional ISO 3166-1 alpha-2 country code (e.g., 'GB')."
+    },
+    "departure_window": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Departure time window in 'HH-HH' 24h format (e.g., '6-20')"
+    },
+    "sort_by": {
+     "default": "CHEAPEST",
+     "description": "Sort by: TOP_FLIGHTS, BEST, CHEAPEST, DEPARTURE_TIME, ARRIVAL_TIME, DURATION, EMISSIONS",
+     "type": "string"
+    },
+    "exclude_airlines": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Airline IATA codes to EXCLUDE from results."
+    },
+    "alliance": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Restrict to alliances: ONEWORLD, SKYTEAM, STAR_ALLIANCE."
+    },
+    "exclude_alliance": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Alliance names to EXCLUDE from results."
+    },
+    "min_layover": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Minimum layover duration in minutes."
+    },
+    "max_layover": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Maximum layover duration in minutes."
+    },
+    "emissions": {
+     "default": "ALL",
+     "description": "Filter by emissions level: ALL or LESS. Currently ignored by the search-page transport (logged as a warning).",
+     "type": "string"
+    },
+    "checked_bags": {
+     "default": 0,
+     "description": "Number of checked bags in price (0-2). Currently ignored by the search-page transport (logged as a warning).",
+     "maximum": 2,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "carry_on": {
+     "default": false,
+     "description": "Include carry-on bag fee in displayed price. Currently ignored by the search-page transport (logged as a warning).",
+     "type": "boolean"
+    },
+    "top_n": {
+     "default": 5,
+     "description": "Round-trip only: number of outbound options the re-run search expands into return-flight combinations — pass the same value used for the search_flights call that found this itinerary, or a flight found with a higher top_n may not be reproduced here. Cost is `1 + top_n` page fetches. Ignored for one-way searches.",
+     "maximum": 10,
+     "minimum": 1,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "origin",
+    "destination",
+    "departure_date"
+   ],
+   "type": "object"
+  },
+  "outputSchema": {
+   "additionalProperties": true,
+   "type": "object"
+  },
+  "annotations": {
+   "title": "Get Booking Options",
+   "readOnlyHint": true,
+   "idempotentHint": true
+  },
+  "_meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  }
+ },
+ {
+  "name": "find_airports",
+  "title": "Search Airports",
+  "description": "Search for airports by city name, airport name, IATA code, or ICAO code.\n\nUse this tool to find airport IATA codes before searching for flights.\nSupports city names (e.g., \"new york\" returns JFK, LGA, EWR),\nairport names (e.g., \"heathrow\" returns LHR), IATA codes, and 4-letter\nICAO codes (e.g., \"KJFK\" returns JFK).\n\nOn failure (``success: false``), the response also carries ``error_type``\n(currently always ``unexpected_error`` for this tool, since airport\nlookup is local and has no known-transient failure modes) and a\n``retryable`` bool.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "query": {
+     "description": "City name, airport name, IATA code, or ICAO code (e.g., 'new york', 'heathrow', 'JFK', 'KJFK')",
+     "type": "string"
+    },
+    "limit": {
+     "default": 10,
+     "description": "Maximum results to return",
+     "maximum": 50,
+     "minimum": 1,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "type": "object"
+  },
+  "outputSchema": {
+   "additionalProperties": true,
+   "type": "object"
+  },
+  "annotations": {
+   "title": "Search Airports",
+   "readOnlyHint": true,
+   "idempotentHint": true
+  },
+  "_meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  }
+ }
+]
