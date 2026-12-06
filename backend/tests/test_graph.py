@@ -1,153 +1,204 @@
-# backend/tests/test_graph.py
+# backend/tests/test_graph.py — flow tests: understand → ask/plan/choose (interrupt) → search.
 import json
+
 import pytest
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END
-from app.agent.graph import build_graph, after_scout
+from langgraph.types import Command
+
+from app.agent.graph import after_plan, after_understand, build_graph, search_fanout
+from app.agent.nodes.understand import REPHRASE_MESSAGE, SYSTEM_PROMPT as UNDERSTAND
+from app.agent.stream import pending_question
+
+TFS = {"name": "Tenerife", "iata": "TFS", "reason": "Canarie", "description": "x"}
+FULL = {"date_from": "2026-08-19", "date_to": "2026-08-26", "nights": 7, "adults": 2,
+        "budget_per_person": 750, "min_stars": 4, "destination_hint": "Canarie"}
 
 
-def test_after_scout_routes_by_search_mode():
-    dests = [{"name": "Atene", "iata": "ATH"}]
-    assert after_scout({"no_flight": True, "destinations": dests}) == ["hotel"]
-    assert after_scout({"search_mode": "hotel_only", "destinations": dests}) == ["hotel"]
-    assert after_scout({"search_mode": "flight_only", "destinations": dests}) == ["flight"]
-    assert set(after_scout({"destinations": dests})) == {"flight", "hotel", "package"}
-    assert set(after_scout({"search_mode": "flight_hotel", "destinations": dests})) == {
-        "flight", "hotel", "package"}
-    assert after_scout({"pending_question": {"x": 1}}) is END
-    # No destinations and no question (conversational reply / empty proposal) -> end the turn.
-    assert after_scout({}) is END
-    assert after_scout({"destinations": [], "final_message": "ciao"}) is END
+def understanding(intent="new_search", reply=None, **brief):
+    keys = ("date_from", "date_to", "window_from", "window_to", "nights", "adults",
+            "budget_per_person", "min_stars", "search_mode", "accommodation_type",
+            "accommodation_area", "destination_hint")
+    return {"intent": intent, "specific_destination": False, "destinations": [], "reply": reply,
+            "brief": {**dict.fromkeys(keys), "dates_flexible": False, "children_ages": [],
+                      "preferred_hotels": [], "no_flight": False, **brief}}
+
 
 class StubLLM:
+    """understand answers from ``turns`` (one per call, the last one repeats); the proposal
+    prompt answers Tenerife."""
+
+    def __init__(self, *turns):
+        self.turns, self.understand_calls, self.calls = list(turns) or [understanding(**FULL)], 0, []
+
     async def complete_json(self, system, user, schema=None):
-        if "Intake" in system:
-            return {"date_from": "2026-08-19", "date_to": "2026-08-26", "nights": 7, "adults": 2,
-                    "budget_per_person": 750, "min_stars": 4, "destination_hint": "Canarie"}
-        return {"destinations": [{"name": "Tenerife", "iata": "TFS", "reason": "Canarie"}]}
-    async def complete_text(self, system, user): return "Proposte pronte."
+        self.calls.append(system)
+        if system is UNDERSTAND:
+            self.understand_calls += 1
+            return self.turns.pop(0) if len(self.turns) > 1 else self.turns[0]
+        return {"destinations": [TFS]}
+
+    async def complete_text(self, system, user):
+        return "Proposte pronte."
+
 
 class StubMcp:
     async def list_tools(self): return []
+
     async def call_tool(self, name, args):
         if name.endswith("search_flight_and_hotel_package"):
             return json.dumps({"products_summary": [
                 {"internal_id_hotel": 1, "name": "H", "stars": 4, "rating": 80, "price_total": 1400.0}]})
         return "[]"
 
-@pytest.mark.asyncio
-async def test_graph_stops_at_scout_to_confirm_destination():
-    """With all required fields present, the graph proposes destinations and waits (always confirm)."""
-    g = build_graph(StubLLM(), StubMcp())
-    state = {"chat_id": 1, "origin_coords": (45.46, 9.19),
-             "messages": [{"role": "user", "content": "Canarie agosto 2 persone 750€ 4 stelle"}]}
-    final = await g.ainvoke(state, config={"configurable": {"thread_id": "t1"}})
-    q = final.get("pending_question")
-    assert q is not None and q["id"] == "selected_destination"
-    assert final.get("final_message") in (None, "")
-    assert [o["value"] for o in q["options"]] == ["TFS"]
 
-@pytest.mark.asyncio
-async def test_graph_runs_to_presenter_after_destination_selected():
-    g = build_graph(StubLLM(), StubMcp())
-    state = {"chat_id": 1, "origin_coords": (45.46, 9.19),
-             "selected_destination": "TFS",
-             "scout_candidates": [{"name": "Tenerife", "iata": "TFS", "reason": "Canarie"}],
-             "messages": [{"role": "user", "content": "Canarie agosto 2 persone 750€ 4 stelle"}]}
-    final = await g.ainvoke(state, config={"configurable": {"thread_id": "t1b"}})
-    assert final.get("final_message") == "Proposte pronte."
-    assert "ranked" in final
+def _graph(llm, **kw):
+    return build_graph(llm, StubMcp(), checkpointer=MemorySaver(), **kw)
 
-@pytest.mark.asyncio
-async def test_graph_stops_at_question_when_budget_missing():
-    class NoBudget(StubLLM):
-        async def complete_json(self, system, user, schema=None):
-            if "Intake" in system:
-                return {"date_from": "2026-08-19", "nights": 7, "adults": 2, "budget_per_person": None,
-                        "min_stars": 4, "destination_hint": "Canarie"}
-            return {"destinations": []}
-    g = build_graph(NoBudget(), StubMcp())
-    state = {"chat_id": 1, "origin_coords": (45.46, 9.19),
-             "messages": [{"role": "user", "content": "Canarie agosto"}]}
-    final = await g.ainvoke(state, config={"configurable": {"thread_id": "t2"}})
-    assert final.get("pending_question") is not None
-    assert final.get("final_message") in (None, "")
+
+async def _turn(g, thread, payload):
+    cfg = {"configurable": {"thread_id": thread}}
+    await g.ainvoke(payload, cfg)
+    snap = await g.aget_state(cfg)
+    return snap.values, pending_question(snap)
+
+
+def _new(message):
+    return {"chat_id": 1, "origin_coords": (45.46, 9.19), "last_message": message, "prefill": {}}
+
+
+def test_routing():
+    dests = [{"name": "Atene", "iata": "ATH"}]
+    assert search_fanout({"no_flight": True}) == ["hotel"]
+    assert search_fanout({"search_mode": "flight_only"}) == ["flight"]
+    assert set(search_fanout({})) == {"flight", "hotel", "package"}
+    assert after_understand({"intent": "chat"}) is END
+    assert after_understand({"pending_question": {"id": "x"}}) == "ask"
+    assert after_understand({}) == "plan"
+    assert after_plan({"destinations": dests, "search_mode": "hotel_only"}) == ["hotel"]
+    assert after_plan({"scout_candidates": dests}) == "choose"
+    assert after_plan({}) is END
 
 
 @pytest.mark.asyncio
-async def test_intake_does_not_reask_duration_across_turns():
-    """Regression (Test 08): once duration is known, a later turn whose intake re-extraction
-    loses it (nights=null) must NOT re-ask — the checkpointed trip_nights is preserved.
-
-    Verifies both the LangGraph checkpoint carries the slot into the next intake run AND the
-    merge fix keeps it. Without the fix the second turn stops at a `trip_nights` question."""
-    from langgraph.checkpoint.memory import MemorySaver
-
-    class ForgetfulLLM(StubLLM):
-        """Full brief on the first intake call, then null re-extraction (the ambiguous
-        concatenated-text case) on every later intake call."""
-        def __init__(self):
-            self.intake_calls = 0
-        async def complete_json(self, system, user, schema=None):
-            if "Intake" in system:
-                self.intake_calls += 1
-                if self.intake_calls == 1:
-                    return {"date_from": "2026-08-19", "date_to": "2026-08-26", "nights": 7,
-                            "adults": 2, "budget_per_person": 750, "min_stars": 4,
-                            "destination_hint": "Canarie"}
-                return {"date_from": None, "date_to": None, "nights": None, "adults": None,
-                        "budget_per_person": None, "min_stars": None, "destination_hint": None}
-            return {"destinations": [{"name": "Tenerife", "iata": "TFS", "reason": "Canarie"}]}
-
-    g = build_graph(ForgetfulLLM(), StubMcp(), checkpointer=MemorySaver())
-    cfg = {"configurable": {"thread_id": "t08"}}
-
-    # Turn 1: full brief → proceeds to scout, which stops to confirm the destination.
-    first = await g.ainvoke(
-        {"chat_id": 1, "origin_coords": (45.46, 9.19),
-         "messages": [{"role": "user", "content": "Canarie agosto 2 persone 750€ 4 stelle 7 notti"}]}, cfg)
-    assert first.get("pending_question", {}).get("id") == "selected_destination"
-
-    # Turn 2: the user picks a destination; intake re-runs first and now extracts all-null.
-    # The duration must survive from the checkpoint, so we do NOT see a trip_nights question.
-    second = await g.ainvoke(
-        {"selected_destination": "TFS",
-         "scout_candidates": [{"name": "Tenerife", "iata": "TFS", "reason": "Canarie"}],
-         "messages": [{"role": "user", "content": "TFS"}]}, cfg)
-    q = second.get("pending_question")
-    assert q is None or q.get("id") != "trip_nights"
-    assert second.get("trip_nights") == 7
-    assert second.get("final_message") == "Proposte pronte."
+async def test_a_vague_request_stops_on_the_destination_question_then_searches_the_pick():
+    llm = StubLLM()
+    g = _graph(llm)
+    values, q = await _turn(g, "t1", _new("Canarie agosto 2 persone 750€ 4 stelle"))
+    assert q["id"] == "selected_destination" and [o["value"] for o in q["options"]] == ["TFS"]
+    assert llm.understand_calls == 1  # one LLM call reads the message
+    # The answer resumes choose: understand does not run again, the search starts.
+    values, q = await _turn(g, "t1", Command(resume={"id": "selected_destination", "value": "TFS"},
+                                             update={"last_message": "TFS"}))
+    assert q is None and llm.understand_calls == 1
+    assert values["final_message"] == "Proposte pronte." and values["ranked"]
+    assert values["flights"] == {} and values["packages"] == {}  # raw offers not checkpointed
 
 
 @pytest.mark.asyncio
-async def test_intake_and_scout_use_the_fast_model_presenter_the_main_one():
-    class Tagged(StubLLM):
-        def __init__(self, tag, log): self.tag, self.log = tag, log
-        async def complete_json(self, system, user, schema=None):
-            self.log.append(("json", self.tag)); return await super().complete_json(system, user)
-        async def complete_text(self, system, user):
-            self.log.append(("text", self.tag)); return await super().complete_text(system, user)
+async def test_missing_fields_are_asked_with_interrupt_and_answers_resume_ask():
+    llm = StubLLM(understanding(date_from="2026-08-19", nights=7, adults=2,
+                                destination_hint="Canarie"))
+    g = _graph(llm)
+    _, q = await _turn(g, "t2", _new("Canarie agosto"))
+    assert q["id"] == "budget_per_person"
+    _, q = await _turn(g, "t2", Command(resume={"id": "budget_per_person", "value": 900, "text": "900"}))
+    assert q["id"] == "min_stars"  # the optional hotel category, asked once
+    values, q = await _turn(g, "t2", Command(resume={"id": "min_stars", "value": 4, "text": "4★"}))
+    assert q["id"] == "selected_destination"
+    assert values["budget_per_person"] == 900 and values["min_stars"] == 4
+    assert llm.understand_calls == 1  # chip answers need no LLM
 
+
+@pytest.mark.asyncio
+async def test_a_free_text_answer_is_read_by_understand():
+    llm = StubLLM(understanding(date_from="2026-08-19", nights=7, adults=2, min_stars=4),
+                  understanding(budget_per_person=1200))
+    g = _graph(llm)
+    _, q = await _turn(g, "t3", _new("agosto"))
+    assert q["id"] == "budget_per_person"
+    values, q = await _turn(g, "t3", Command(resume={"id": None, "text": "intorno ai 1200"}))
+    assert values["budget_per_person"] == 1200 and q["id"] == "selected_destination"
+
+
+@pytest.mark.asyncio
+async def test_a_later_turn_keeps_the_brief_and_searches_the_same_destinations():
+    """Regression (Test 08): a later message that says nothing about the duration keeps it."""
+    llm = StubLLM(understanding(**FULL), understanding("keep", budget_per_person=900))
+    g = _graph(llm)
+    await _turn(g, "t4", _new("Canarie agosto"))
+    await _turn(g, "t4", Command(resume={"id": "selected_destination", "value": "TFS"}))
+    values, q = await _turn(g, "t4", {**_new("e con 900 a testa?")})
+    assert q is None and values["trip_nights"] == 7 and values["budget_per_person"] == 900
+    assert values["destinations"] == [TFS] and values["final_message"] == "Proposte pronte."
+
+
+@pytest.mark.asyncio
+async def test_chat_replies_without_searching():
+    llm = StubLLM(understanding(**FULL), understanding("chat", reply="Prego!"))
+    g = _graph(llm)
+    await _turn(g, "t5", _new("Canarie agosto"))
+    await _turn(g, "t5", Command(resume={"id": "selected_destination", "value": "TFS"}))
+    values, q = await _turn(g, "t5", _new("grazie"))
+    assert q is None and values["final_message"] == "Prego!" and values["ranked"] == []
+
+
+@pytest.mark.asyncio
+async def test_understand_and_plan_use_the_fast_model_presenter_the_main_one():
     log = []
-    g = build_graph(Tagged("main", log), StubMcp(), llm_fast=Tagged("fast", log))
-    state = {"chat_id": 1, "origin_coords": (45.46, 9.19), "selected_destination": "TFS",
-             "scout_candidates": [{"name": "Tenerife", "iata": "TFS", "reason": "Canarie"}],
-             "messages": [{"role": "user", "content": "Canarie agosto 2 persone 750€ 4 stelle"}]}
-    await g.ainvoke(state, config={"configurable": {"thread_id": "fast"}})
+
+    class Tagged(StubLLM):
+        def __init__(self, tag):
+            super().__init__()
+            self.tag = tag
+
+        async def complete_json(self, system, user, schema=None):
+            log.append(("json", self.tag))
+            return await super().complete_json(system, user, schema)
+
+        async def complete_text(self, system, user):
+            log.append(("text", self.tag))
+            return await super().complete_text(system, user)
+
+    g = build_graph(Tagged("main"), StubMcp(), checkpointer=MemorySaver(), llm_fast=Tagged("fast"))
+    await _turn(g, "fast", _new("Canarie"))
+    await _turn(g, "fast", Command(resume={"id": "selected_destination", "value": "TFS"}))
     assert {t for kind, t in log if kind == "json"} == {"fast"}
     assert ("text", "main") in log  # presenter summary
 
 
 @pytest.mark.asyncio
-async def test_intake_llm_failure_ends_the_turn_with_rephrase():
-    from app.agent.nodes.intake import REPHRASE_MESSAGE
-
+async def test_understand_failure_ends_the_turn_with_rephrase():
     class Down(StubLLM):
         async def complete_json(self, system, user, schema=None):
             raise TimeoutError("openai timeout")
 
-    g = build_graph(Down(), StubMcp())
-    final = await g.ainvoke({"chat_id": 1, "messages": [{"role": "user", "content": "x"}]},
-                            config={"configurable": {"thread_id": "down"}})
-    assert final["final_message"] == REPHRASE_MESSAGE
-    assert not final.get("destinations")
+    values, q = await _turn(_graph(Down()), "down", _new("x"))
+    assert values["final_message"] == REPHRASE_MESSAGE and q is None
+    assert not values.get("destinations")
+
+
+@pytest.mark.asyncio
+async def test_a_free_text_answer_to_choose_also_changes_the_brief():
+    """Regression D1 (PERS-885): the brief in a free-text answer to the destination question
+    is applied, and the next search uses it."""
+    class Recording(StubMcp):
+        def __init__(self):
+            self.args = []
+
+        async def call_tool(self, name, args):
+            self.args.append(args)
+            return await super().call_tool(name, args)
+
+    llm = StubLLM(understanding(**{**FULL, "destination_hint": "mare"}),
+                  understanding("refine", date_from="2027-10-01", budget_per_person=1200))
+    mcp = Recording()
+    g = build_graph(llm, mcp, checkpointer=MemorySaver())
+    _, q = await _turn(g, "d1", _new("mare ad agosto, 750"))
+    assert q["id"] == "selected_destination"
+    values, q = await _turn(g, "d1", Command(resume={"id": None,
+                                                     "text": "Grecia, ma a ottobre e 1200 a testa"}))
+    assert values["date_from"] == "2027-10-01" and values["budget_per_person"] == 1200
+    assert q["id"] == "selected_destination"  # a new batch of proposals
+    await _turn(g, "d1", Command(resume={"id": "selected_destination", "value": "TFS"}))
+    assert mcp.args and all("2027-10-01" in json.dumps(a) for a in mcp.args)

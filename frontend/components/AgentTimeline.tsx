@@ -16,6 +16,10 @@ import { cn } from "@/lib/utils";
 import type { AgentName, AgentStep } from "@/lib/types";
 
 const AGENT_ICON: Record<AgentName, typeof Brain> = {
+  understand: Brain,
+  ask: Brain,
+  plan: MapIcon,
+  choose: MapIcon,
   intake: Brain,
   scout: MapIcon,
   flight: Plane,

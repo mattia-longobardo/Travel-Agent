@@ -2,6 +2,12 @@ import asyncio
 import pytest
 from app.deps import get_graph
 
+class _IdleGraph:
+    """A thread with no question waiting (run_graph_events is patched)."""
+    async def aget_state(self, config):
+        return type("S", (), {"tasks": (), "values": {}})()
+
+
 class _FakeDB:
     def add(self, *a, **k): pass
     async def get(self, *a): return None
@@ -41,7 +47,7 @@ async def done_events(graph, state, thread_id):
 @pytest.mark.asyncio
 async def test_post_message_streams_events(app_client, monkeypatch):
     app = app_client._transport.app
-    app.dependency_overrides[get_graph] = lambda: object()  # dummy; run_graph_events is patched
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()  # dummy; run_graph_events is patched
     monkeypatch.setattr("app.routers.agent.run_graph_events", fake_events)
     monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: _FakeDB())
     await app_client.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
@@ -63,7 +69,7 @@ async def test_post_message_puts_explicit_search_controls_in_prefill(app_client,
         yield {"type": "done"}
 
     app = app_client._transport.app
-    app.dependency_overrides[get_graph] = lambda: object()
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
     monkeypatch.setattr("app.routers.agent.run_graph_events", capture_events)
     monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: _FakeDB())
     await app_client.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
@@ -79,7 +85,7 @@ async def test_post_message_puts_explicit_search_controls_in_prefill(app_client,
 async def test_first_message_emits_generated_chat_title(app_client, monkeypatch):
     chat = _FakeChat()
     app = app_client._transport.app
-    app.dependency_overrides[get_graph] = lambda: object()
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
 
     async def title(_first_message):
         return "Canarie ad agosto"
@@ -106,7 +112,7 @@ async def slow_events(graph, state, thread_id):
 @pytest.mark.asyncio
 async def test_sse_emits_heartbeat_during_silent_gaps(app_client, monkeypatch):
     app = app_client._transport.app
-    app.dependency_overrides[get_graph] = lambda: object()
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
     monkeypatch.setattr("app.routers.agent.HEARTBEAT_SECS", 0.01)
     monkeypatch.setattr("app.routers.agent.run_graph_events", slow_events)
     monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: _FakeDB())
@@ -139,7 +145,7 @@ async def answer_events(graph, state, thread_id):
 async def test_question_turn_persists_pending_question(app_client, monkeypatch):
     chat = _FakeChat()
     app = app_client._transport.app
-    app.dependency_overrides[get_graph] = lambda: object()
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
     monkeypatch.setattr("app.routers.agent.run_graph_events", question_events)
     monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: _CapturingDB(chat))
     await app_client.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
@@ -155,7 +161,7 @@ async def test_answer_turn_clears_pending_question(app_client, monkeypatch):
     chat = _FakeChat()
     chat.params_json = {"pending_question": _QUESTION, "adults": 2}
     app = app_client._transport.app
-    app.dependency_overrides[get_graph] = lambda: object()
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
     monkeypatch.setattr("app.routers.agent.run_graph_events", answer_events)
     monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: _CapturingDB(chat))
     await app_client.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
@@ -179,7 +185,7 @@ async def test_run_persists_even_if_client_disconnects_early(app_client, monkeyp
     drop the connection. The detached run must still complete and persist."""
     chat = _FakeChat()
     app = app_client._transport.app
-    app.dependency_overrides[get_graph] = lambda: object()
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
     monkeypatch.setattr("app.routers.agent.run_graph_events", brief_message_events)
     monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: _CapturingDB(chat))
     await app_client.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
@@ -209,7 +215,7 @@ async def test_answer_to_clears_pending_question_up_front(app_client, monkeypatc
     chat = _FakeChat()
     chat.params_json = {"pending_question": _QUESTION, "adults": 2}
     app = app_client._transport.app
-    app.dependency_overrides[get_graph] = lambda: object()
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
 
     async def silent_run(graph, state, thread_id):
         yield {"type": "done"}
@@ -241,7 +247,7 @@ async def test_run_active_marker_set_up_front_and_cleared_at_end(app_client, mon
         yield {"type": "done"}
 
     app = app_client._transport.app
-    app.dependency_overrides[get_graph] = lambda: object()
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
     monkeypatch.setattr("app.routers.agent.run_graph_events", run)
     monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: _CapturingDB(chat))
     await app_client.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
@@ -284,7 +290,7 @@ async def test_stop_cancels_in_flight_run(app_client, monkeypatch):
         async def __aexit__(self, *a): return False
 
     app = app_client._transport.app
-    app.dependency_overrides[get_graph] = lambda: object()
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
 
     async def events_with_signal(graph, state, thread_id):
         """Wraps stop_slow_events; signals once the first event is in-flight (and
@@ -352,7 +358,7 @@ async def test_run_error_sends_generic_message_and_keeps_details_in_logs(app_cli
         raise RuntimeError(secret)
 
     app = app_client._transport.app
-    app.dependency_overrides[get_graph] = lambda: object()
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
     monkeypatch.setattr("app.routers.agent.run_graph_events", failing_events)
     monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: CapDB(chat))
     await app_client.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
@@ -368,3 +374,30 @@ async def test_run_error_sends_generic_message_and_keeps_details_in_logs(app_cli
     tel = [o for o in added if o.__class__.__name__ == "RunTelemetry"][0]
     assert tel.error == "internal_error: RuntimeError" and tel.ok is False
     assert secret in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_graph_input_resumes_the_waiting_question_or_starts_a_new_turn():
+    from langgraph.types import Command
+    from app.routers.agent import MessageIn, _graph_input
+
+    class Waiting:
+        def __init__(self, question): self.question = question
+        async def aget_state(self, config):
+            interrupt = type("I", (), {"value": self.question})()
+            tasks = (type("T", (), {"interrupts": (interrupt,)})(),) if self.question else ()
+            return type("S", (), {"tasks": tasks, "values": {}})()
+
+    q = {"type": "question", "id": "budget_per_person"}
+    body = MessageIn(content="900 a persona", answer_to="budget_per_person", search_mode="hotel_only")
+    resumed = await _graph_input(Waiting(q), 7, body)
+    assert isinstance(resumed, Command)
+    assert resumed.resume == {"id": "budget_per_person", "text": "900 a persona", "value": 900,
+                              "generate_more": False, "refine_text": "", "search_mode": "hotel_only"}
+    assert resumed.update["last_message"] == "900 a persona" and resumed.update["failures"] is None
+
+    # No interrupt waiting (a chat from before this version): a new turn, the answer as prefill.
+    fresh = await _graph_input(Waiting(None), 7, body)
+    assert fresh["last_message"] == "900 a persona" and fresh["chat_id"] == 7
+    assert fresh["prefill"] == {"search_mode": "hotel_only", "budget_per_person": 900}
+    assert "messages" not in fresh  # the history stays in the database

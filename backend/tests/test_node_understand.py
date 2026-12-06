@@ -1,6 +1,26 @@
 import pytest
 from datetime import date
-from app.agent.nodes.intake import intake_node
+from app.agent.nodes.understand import understand_node
+
+_BRIEF_DEFAULTS = {"dates_flexible": False, "children_ages": [], "preferred_hotels": [],
+                   "no_flight": False}
+
+
+class _AsUnderstanding:
+    """Wraps a fake LLM whose payload is a brief into the Understanding answer."""
+    def __init__(self, llm, intent="new_search"): self.llm, self.intent = llm, intent
+    async def complete_json(self, system, user, schema=None):
+        brief = await self.llm.complete_json(system, user, schema)
+        return {"intent": self.intent, "specific_destination": False, "destinations": [],
+                "reply": None, "brief": {**_BRIEF_DEFAULTS, **brief}}
+
+
+async def _understand(state, llm):
+    """understand on the latest user message of ``messages`` (the brief tests of the former
+    intake node)."""
+    users = [m["content"] for m in state.get("messages", []) if m["role"] == "user"]
+    state = {**state, "last_message": users[-1] if users else ""}
+    return await understand_node(state, _AsUnderstanding(llm))
 
 class StubLLM:
     def __init__(self, payload): self.payload = payload
@@ -21,9 +41,9 @@ async def test_intake_prompt_gives_today_and_resolves_relative_dates():
     llm = CapturingLLM({"date_from": "2026-08-18", "date_to": "2026-08-31", "adults": 2,
                         "nights": 7, "budget_per_person": 800, "min_stars": 4,
                         "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert llm.user.startswith(f"Oggi è {date.today().isoformat()}."), "message must give today"
-    from app.agent.nodes.intake import SYSTEM_PROMPT
+    from app.agent.nodes.understand import SYSTEM_PROMPT
     assert llm.system == SYSTEM_PROMPT, "system prompt must be static (prompt cache)"
     assert "assolut" in llm.system.lower(), "prompt must instruct resolving to absolute dates"
     assert out.get("pending_question") is None
@@ -36,7 +56,7 @@ async def test_intake_resolves_origin_from_coords_without_question():
     llm = StubLLM({"date_from": "2026-08-19", "date_to": "2026-08-26", "dates_flexible": True,
                    "adults": 2, "nights": 7, "budget_per_person": 750, "min_stars": 4,
                    "destination_hint": "tipo Canarie"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["origin_iata"][0] in {"MXP", "LIN", "BGY"}
     assert out.get("pending_question") is None
     assert out["adults"] == 2 and out["budget_per_person"] == 750
@@ -53,7 +73,7 @@ async def test_intake_prefill_answer_to_wins_over_llm():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": "2026-08-23", "adults": 2,
                    "nights": 7, "budget_per_person": None, "min_stars": 4,
                    "destination_hint": "Canarie"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["budget_per_person"] == 750, "prefill must win over LLM null"
     assert out.get("pending_question") is None, "no question when prefill fills the gap"
 
@@ -65,7 +85,7 @@ async def test_intake_asks_precompiled_question_when_budget_missing():
     llm = StubLLM({"date_from": "2026-08-19", "date_to": "2026-08-26", "adults": 2,
                    "nights": 7, "budget_per_person": None, "min_stars": 4,
                    "destination_hint": "Canarie"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     q = out["pending_question"]
     assert q["id"] == "budget_per_person"
     assert q["allow_free_text"] is True
@@ -82,9 +102,8 @@ async def test_intake_asks_trip_nights_first_when_missing():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": None, "budget_per_person": 1000, "min_stars": None,
                    "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["trip_nights"] is None, "missing duration must stay null"
-    assert out["missing"][0] == "trip_nights"
     assert out["pending_question"]["id"] == "trip_nights"
     assert out["pending_question"]["allow_free_text"] is True
 
@@ -99,7 +118,7 @@ async def test_intake_prefill_trip_nights_satisfies_duration():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": None, "budget_per_person": 1000, "min_stars": None,
                    "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["trip_nights"] == 10
     q = out.get("pending_question")
     assert q is None or q["id"] != "trip_nights"
@@ -112,7 +131,7 @@ async def test_intake_explicit_nights_not_asked():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": 10, "budget_per_person": 1000, "min_stars": None,
                    "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["trip_nights"] == 10
     q = out.get("pending_question")
     assert q is None or q["id"] != "trip_nights"
@@ -127,7 +146,7 @@ async def test_intake_asks_stars_when_no_pref():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": 7, "budget_per_person": 1000, "min_stars": None,
                    "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["pending_question"]["id"] == "min_stars"
     assert out["preferences_asked"] is True
 
@@ -139,7 +158,7 @@ async def test_intake_stars_not_asked_when_volunteered():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": 7, "budget_per_person": 1000, "min_stars": 4,
                    "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out.get("pending_question") is None
 
 
@@ -154,7 +173,7 @@ async def test_intake_stars_prefill_sets_min_stars():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": 7, "budget_per_person": 1000, "min_stars": None,
                    "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["min_stars"] == 4
     assert out.get("pending_question") is None
 
@@ -170,7 +189,7 @@ async def test_intake_stars_indifferent_proceeds():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": 7, "budget_per_person": 1000, "min_stars": None,
                    "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert not out.get("min_stars")
     assert out.get("pending_question") is None
 
@@ -182,7 +201,7 @@ async def test_intake_required_takes_priority_over_stars():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": 7, "budget_per_person": None, "min_stars": None,
                    "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["pending_question"]["id"] == "budget_per_person"
 
 
@@ -204,7 +223,7 @@ async def test_intake_preserves_prior_slots_when_reextraction_is_null():
     llm = StubLLM({"date_from": None, "date_to": None, "adults": None,
                    "nights": None, "budget_per_person": None, "min_stars": None,
                    "destination_hint": None})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["trip_nights"] == 7
     assert out["date_from"] == "2026-08-16"
     assert out["budget_per_person"] == 1000
@@ -221,7 +240,7 @@ async def test_intake_vague_budget_stored_as_none():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": 7, "budget_per_person": "quel che serve", "min_stars": None,
                    "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["budget_per_person"] is None
 
 
@@ -234,7 +253,7 @@ async def test_intake_captures_preferred_hotels():
                    "nights": 10, "budget_per_person": 2000, "min_stars": None,
                    "preferred_hotels": ["Anantara Qasr Al Sareb", "Anantara Al Jabal Al Akhdar"],
                    "destination_hint": None})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["preferred_hotels"] == ["Anantara Qasr Al Sareb", "Anantara Al Jabal Al Akhdar"]
 
 
@@ -247,7 +266,7 @@ async def test_intake_preferred_hotels_sticky_across_null_reextraction():
     llm = StubLLM({"date_from": None, "date_to": None, "adults": None, "nights": None,
                    "budget_per_person": None, "min_stars": None,
                    "preferred_hotels": None, "destination_hint": None})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["preferred_hotels"] == ["Anantara Qasr Al Sareb"]
 
 
@@ -259,7 +278,7 @@ async def test_intake_captures_no_flight():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": 7, "budget_per_person": 1000, "min_stars": None,
                    "no_flight": True, "destination_hint": "on the road"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["no_flight"] is True
 
 
@@ -271,7 +290,7 @@ async def test_intake_no_flight_sticky_across_null_reextraction():
     llm = StubLLM({"date_from": None, "date_to": None, "adults": None, "nights": None,
                    "budget_per_person": None, "min_stars": None,
                    "no_flight": None, "destination_hint": None})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["no_flight"] is True
 
 
@@ -281,7 +300,7 @@ async def test_intake_no_flight_defaults_false():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": 7, "budget_per_person": 1000, "min_stars": None,
                    "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["no_flight"] is False
 
 
@@ -294,7 +313,7 @@ async def test_intake_origin_uses_nearest_fallback_beyond_radius():
     llm = StubLLM({"date_from": "2026-08-16", "date_to": None, "adults": 1,
                    "nights": 7, "budget_per_person": 1000, "min_stars": None,
                    "destination_hint": "mare"})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert isinstance(out["origin_iata"], list) and len(out["origin_iata"]) >= 1
 
 
@@ -310,30 +329,8 @@ async def test_intake_restated_value_still_overrides_prior():
     llm = StubLLM({"date_from": None, "date_to": None, "adults": None,
                    "nights": 10, "budget_per_person": None, "min_stars": None,
                    "destination_hint": None})
-    out = await intake_node(state, llm)
+    out = await _understand(state, llm)
     assert out["trip_nights"] == 10
-
-
-@pytest.mark.asyncio
-async def test_intake_resets_generate_more_and_refine_text_every_turn():
-    """Loop fix: generate_more/refine_text are per-turn UI flags. Once checkpointed True they
-    used to stay True forever (nothing reset them), so the scout re-proposed destinations on
-    every later turn. Intake must reset them unless this turn's prefill re-sets them."""
-    base = {"date_from": "2026-08-16", "date_to": "2026-08-23", "adults": 2, "nights": 7,
-            "budget_per_person": 800, "min_stars": 4, "destination_hint": "Canarie"}
-    # Sticky True from a previous turn, no prefill this turn -> reset.
-    state = {"generate_more": True, "refine_text": "più verso la Grecia",
-             "messages": [{"role": "user", "content": "ok la prima"}]}
-    out = await intake_node(state, StubLLM(base))
-    assert out["generate_more"] is False
-    assert out["refine_text"] is None
-    # Prefill set this turn -> kept for this turn only.
-    state = {"generate_more": False,
-             "prefill": {"generate_more": True, "refine_text": "tipo Grecia"},
-             "messages": [{"role": "user", "content": "genera altre opzioni"}]}
-    out = await intake_node(state, StubLLM(base))
-    assert out["generate_more"] is True
-    assert out["refine_text"] == "tipo Grecia"
 
 
 @pytest.mark.asyncio
@@ -341,20 +338,20 @@ async def test_intake_extracts_search_mode_and_keeps_it_sticky():
     base = {"date_from": "2026-08-16", "date_to": "2026-08-23", "adults": 2, "nights": 7,
             "budget_per_person": 800, "min_stars": 3, "destination_hint": "Roma"}
     # Extracted hotel_only wins.
-    out = await intake_node({"messages": [{"role": "user", "content": "solo hotel a Roma"}]},
+    out = await _understand({"messages": [{"role": "user", "content": "solo hotel a Roma"}]},
                             StubLLM({**base, "search_mode": "hotel_only"}))
     assert out["search_mode"] == "hotel_only"
     # Null re-extraction must not wipe the prior mode.
-    out = await intake_node({"search_mode": "flight_only",
+    out = await _understand({"search_mode": "flight_only",
                              "messages": [{"role": "user", "content": "ok"}]},
                             StubLLM({**base, "search_mode": None}))
     assert out["search_mode"] == "flight_only"
     # Invalid value falls back to the default comparison.
-    out = await intake_node({"messages": [{"role": "user", "content": "vacanza"}]},
+    out = await _understand({"messages": [{"role": "user", "content": "vacanza"}]},
                             StubLLM({**base, "search_mode": "banana"}))
     assert out["search_mode"] == "flight_hotel"
     # Overland trips are hotel-only regardless of the extracted mode.
-    out = await intake_node({"messages": [{"role": "user", "content": "on the road"}]},
+    out = await _understand({"messages": [{"role": "user", "content": "on the road"}]},
                             StubLLM({**base, "no_flight": True, "search_mode": "flight_hotel"}))
     assert out["search_mode"] == "hotel_only"
 
@@ -368,12 +365,12 @@ async def test_intake_prefill_preserves_explicit_mode_and_accommodation_type():
         "prefill": {"search_mode": "hotel_only", "accommodation_type": "home"},
         "messages": [{"role": "user", "content": "Roma"}],
     }
-    out = await intake_node(state, StubLLM(base))
+    out = await _understand(state, StubLLM(base))
     assert out["search_mode"] == "hotel_only"
     assert out["accommodation_type"] == "home"
 
     # A later null extraction keeps both values from checkpointed state.
-    out = await intake_node(
+    out = await _understand(
         {"search_mode": "hotel_only", "accommodation_type": "home",
          "messages": [{"role": "user", "content": "ok"}]},
         StubLLM({**base, "search_mode": None, "accommodation_type": None}),
@@ -388,14 +385,14 @@ async def test_intake_extracts_and_keeps_specific_accommodation_area():
             "nights": 7, "budget_per_person": 800, "min_stars": 3,
             "destination_hint": "Roma", "search_mode": "flight_hotel",
             "accommodation_type": "both"}
-    out = await intake_node(
+    out = await _understand(
         {"messages": [{"role": "user", "content": "Roma, ma alloggio a Trastevere"}]},
         StubLLM({**base, "accommodation_area": "Trastevere"}),
     )
     assert out["accommodation_area"] == "Trastevere"
 
     # A later answer whose extraction omits the area must not erase the checkpointed choice.
-    out = await intake_node(
+    out = await _understand(
         {"accommodation_area": "Trastevere",
          "messages": [{"role": "user", "content": "va bene 800 euro"}]},
         StubLLM({**base, "accommodation_area": None}),
@@ -403,7 +400,7 @@ async def test_intake_extracts_and_keeps_specific_accommodation_area():
     assert out["accommodation_area"] == "Trastevere"
 
     # Empty string is the explicit clear signal described by the intake contract.
-    out = await intake_node(
+    out = await _understand(
         {"accommodation_area": "Trastevere",
          "messages": [{"role": "user", "content": "qualsiasi zona va bene"}]},
         StubLLM({**base, "accommodation_area": ""}),
@@ -415,14 +412,14 @@ async def test_intake_budget_question_scope_follows_mode():
     """The budget question must say what it covers: volo+hotel, solo hotel or solo volo."""
     base = {"date_from": "2026-08-16", "date_to": "2026-08-23", "adults": 2, "nights": 7,
             "budget_per_person": None, "min_stars": None, "destination_hint": "Roma"}
-    out = await intake_node({"messages": [{"role": "user", "content": "solo hotel a Roma"}]},
+    out = await _understand({"messages": [{"role": "user", "content": "solo hotel a Roma"}]},
                             StubLLM({**base, "search_mode": "hotel_only"}))
     assert out["pending_question"]["id"] == "budget_per_person"
     assert "solo alloggio" in out["pending_question"]["text"]
-    out = await intake_node({"messages": [{"role": "user", "content": "solo volo per Roma"}]},
+    out = await _understand({"messages": [{"role": "user", "content": "solo volo per Roma"}]},
                             StubLLM({**base, "search_mode": "flight_only"}))
     assert "solo volo" in out["pending_question"]["text"]
-    out = await intake_node({"messages": [{"role": "user", "content": "vacanza a Roma"}]},
+    out = await _understand({"messages": [{"role": "user", "content": "vacanza a Roma"}]},
                             StubLLM(base))
     assert "volo+hotel" in out["pending_question"]["text"]
 
@@ -433,7 +430,7 @@ async def test_intake_skips_stars_question_for_flight_only():
     base = {"date_from": "2026-08-16", "date_to": "2026-08-23", "adults": 2, "nights": 7,
             "budget_per_person": 800, "min_stars": None, "destination_hint": "Roma",
             "search_mode": "flight_only"}
-    out = await intake_node({"messages": [{"role": "user", "content": "solo volo per Roma"}]},
+    out = await _understand({"messages": [{"role": "user", "content": "solo volo per Roma"}]},
                             StubLLM(base))
     assert out["pending_question"] is None
 
@@ -443,7 +440,7 @@ async def test_intake_skips_stars_question_for_home_only():
     base = {"date_from": "2026-08-16", "date_to": "2026-08-23", "adults": 2, "nights": 7,
             "budget_per_person": 800, "min_stars": None, "destination_hint": "Roma",
             "search_mode": "hotel_only", "accommodation_type": "home"}
-    out = await intake_node({"messages": [{"role": "user", "content": "una casa a Roma"}]},
+    out = await _understand({"messages": [{"role": "user", "content": "una casa a Roma"}]},
                             StubLLM(base))
     assert out["pending_question"] is None
 
@@ -456,29 +453,29 @@ async def test_explicit_ui_mode_clears_stale_no_flight():
     state = {"no_flight": True, "search_mode": "hotel_only",
              "prefill": {"search_mode": "flight_only", "accommodation_type": "both"},
              "messages": [{"role": "user", "content": "ora solo volo"}]}
-    out = await intake_node(state, StubLLM(base))
+    out = await _understand(state, StubLLM(base))
     assert out["search_mode"] == "flight_only"
     assert out["no_flight"] is False
 
 
 @pytest.mark.asyncio
 async def test_intake_llm_failure_asks_to_rephrase():
-    from app.agent.nodes.intake import REPHRASE_MESSAGE
+    from app.agent.nodes.understand import REPHRASE_MESSAGE
 
     class DownLLM:
         async def complete_json(self, system, user, schema=None):
             raise TimeoutError("openai timeout")
 
-    out = await intake_node({"messages": [{"role": "user", "content": "mare"}],
+    out = await _understand({"messages": [{"role": "user", "content": "mare"}],
                              "ranked": [{"destination": "old"}]}, DownLLM())
-    assert out["intake_failed"] is True
+    assert out["intent"] == "chat"  # the turn ends with the message
     assert out["final_message"] == REPHRASE_MESSAGE
     assert out["ranked"] == [] and out["pending_question"] is None
 
 
 @pytest.mark.asyncio
-async def test_intake_passes_the_strict_brief_schema():
-    from app.agent.contracts import BriefDelta
+async def test_understand_passes_the_strict_understanding_schema():
+    from app.agent.contracts import Understanding
     seen = {}
 
     class SchemaLLM:
@@ -486,5 +483,70 @@ async def test_intake_passes_the_strict_brief_schema():
             seen["schema"] = schema
             return {}
 
-    out = await intake_node({"messages": [{"role": "user", "content": "x"}]}, SchemaLLM())
-    assert seen["schema"] is BriefDelta and out["intake_failed"] is False
+    out = await understand_node({"last_message": "x"}, SchemaLLM())
+    assert seen["schema"] is Understanding and out["intent"] == "new_search"
+
+
+@pytest.mark.asyncio
+async def test_understand_reads_only_the_new_message_against_the_saved_brief():
+    llm = CapturingLLM({"budget_per_person": 900})
+    state = {"last_message": "facciamo 900 a testa", "budget_per_person": 750, "trip_nights": 7,
+             "date_from": "2027-05-01", "constraints": {"destination_hint": "Lisbona"},
+             "destinations": [{"name": "Lisbona", "iata": "LIS"}]}
+    out = await understand_node(state, _AsUnderstanding(llm, intent="keep"))
+    assert '"budget_per_person": 750' in llm.user and '"destination_hint": "Lisbona"' in llm.user
+    assert "Destinazioni dell'ultima ricerca: Lisbona." in llm.user
+    assert llm.user.endswith('Nuovo messaggio dell\'utente: "facciamo 900 a testa"')
+    assert out["intent"] == "keep" and out["budget_per_person"] == 900 and out["trip_nights"] == 7
+    assert out["failures"] is None and out["ranked"] == []
+
+
+@pytest.mark.asyncio
+async def test_keep_without_a_previous_search_is_a_new_search():
+    out = await understand_node({"last_message": "rifai"}, _AsUnderstanding(StubLLM({}), "keep"))
+    assert out["intent"] == "new_search" and out["destinations"] == []
+
+
+@pytest.mark.parametrize("field,value", [
+    ("budget_per_person", float("nan")), ("budget_per_person", float("inf")),
+    ("budget_per_person", -100), ("budget_per_person", 0), ("budget_per_person", 1e9),
+    ("trip_nights", -3), ("trip_nights", 365), ("trip_nights", 2.5),
+    ("adults", 0), ("adults", 99), ("min_stars", 6), ("min_stars", float("-inf")),
+])
+def test_out_of_range_numeric_answers_are_rejected(field, value):
+    from app.agent.nodes.understand import _answer_value
+    assert _answer_value(field, value) is None
+
+
+def test_valid_numeric_answers_pass():
+    from app.agent.nodes.understand import _answer_value
+    assert _answer_value("budget_per_person", 1200.5) == 1200.5
+    assert _answer_value("trip_nights", 7.0) == 7 and _answer_value("min_stars", 0) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raw", ["nan", "inf", "-500", "1e9"])
+async def test_an_invalid_number_asks_the_question_again(monkeypatch, raw):
+    """Router → ask_node: the value is not written and the same question comes back."""
+    from app.agent.nodes import understand as mod
+    from app.routers.agent import _coerce_answer
+    question = {"id": "budget_per_person", "text": "Budget?"}
+    monkeypatch.setattr(mod, "interrupt", lambda q: {
+        "id": "budget_per_person", "text": raw,
+        "value": _coerce_answer(raw, "budget_per_person")})
+    llm = CapturingLLM({})
+    state = {"pending_question": question, "date_from": "2026-08-19", "trip_nights": 7}
+    out = await mod.ask_node(state, llm)
+    assert out["budget_per_person"] is None and out["pending_question"]["id"] == "budget_per_person"
+    assert llm.user is None  # no LLM call for a plain number
+
+
+@pytest.mark.asyncio
+async def test_an_invalid_prefill_number_is_not_written():
+    """Older chats answer through prefill (understand), same limits."""
+    out = await _understand(
+        {"messages": [{"role": "user", "content": "nan"}],
+         "prefill": {"budget_per_person": float("nan"), "adults": -2}},
+        StubLLM({"date_from": "2026-08-19", "nights": 7}))
+    assert out["budget_per_person"] is None and out["adults"] == 1
+    assert out["pending_question"]["id"] == "budget_per_person"

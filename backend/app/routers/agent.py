@@ -17,7 +17,8 @@ from app.models import Chat, Message, RunTelemetry, User
 from app.chat_titles import DEFAULT_CHAT_TITLE, generate_chat_title
 from app.agent import telemetry
 from app.pricing import run_cost_usd
-from app.agent.stream import run_graph_events
+from app.agent.stream import pending_question, run_graph_events
+from langgraph.types import Command
 
 router = APIRouter(prefix="/api/chats", tags=["agent"])
 
@@ -108,6 +109,29 @@ def _coerce_answer(value, field=None):
     return value
 
 
+async def _graph_input(graph, chat_id: int, body: MessageIn):
+    """The graph input of this message: a resume of the question the thread waits on (ask or
+    choose, with the answer), or a new turn from understand. The turn keys are reset either
+    way; the chat history stays in the database (understand reads only this message)."""
+    # Search form controls are explicit request data, not prose for the LLM to infer.
+    prefill = {k: v for k, v in (("search_mode", body.search_mode),
+                                 ("accommodation_type", body.accommodation_type)) if v is not None}
+    turn = {"last_message": body.content, "final_message": "", "ranked": [], "failures": None,
+            "origin_coords": tuple(body.coords) if body.coords else None}
+    config = {"configurable": {"thread_id": thread_id(chat_id)}}
+    if pending_question(await graph.aget_state(config)):
+        answer = {"id": body.answer_to, "text": body.content,
+                  "value": _coerce_answer(body.content, body.answer_to) if body.answer_to else None,
+                  "generate_more": body.generate_more, "refine_text": body.refine_text.strip(),
+                  **prefill}
+        return Command(resume=answer, update={**turn, "prefill": prefill})
+    if body.answer_to:
+        # A question asked before the thread had interrupts (chat opened before this version):
+        # understand applies the answer field and reads the text.
+        prefill[body.answer_to] = _coerce_answer(body.content, body.answer_to)
+    return {"chat_id": chat_id, **turn, "prefill": prefill}
+
+
 @router.post("/{chat_id}/messages")
 async def post_message(chat_id: int, body: MessageIn,
                        db: AsyncSession = Depends(get_session),
@@ -123,29 +147,7 @@ async def post_message(chat_id: int, body: MessageIn,
     )).first() is not None
     db.add(Message(chat_id=chat_id, role="user", content=body.content))
     await db.commit()
-    rows = (await db.execute(select(Message).where(Message.chat_id == chat_id)
-                             .order_by(Message.id))).scalars().all()
-    history = [{"role": m.role, "content": m.content} for m in rows if m.role in ("user", "assistant")]
-    state = {"chat_id": chat_id, "messages": history,
-             "origin_coords": tuple(body.coords) if body.coords else None}
-    if body.answer_to:
-        state["prefill"] = {body.answer_to: _coerce_answer(body.content, body.answer_to)}
-    # Search form controls are explicit request data, not prose for the LLM to infer. Put them
-    # in prefill so intake deterministically wins over a stale/ambiguous extraction and the
-    # values enter the checkpointed state on this turn.
-    if body.search_mode is not None:
-        state.setdefault("prefill", {})["search_mode"] = body.search_mode
-    if body.accommodation_type is not None:
-        state.setdefault("prefill", {})["accommodation_type"] = body.accommodation_type
-    # The selection UI sends a "Genera altre opzioni" flag alongside the answer: the scout
-    # uses it to keep the accumulated pool and propose a fresh batch instead of proceeding.
-    if body.generate_more:
-        prefill = state.setdefault("prefill", {})
-        prefill["generate_more"] = True
-    # Free-text typed alongside selected chips: guidance for the next batch of proposals.
-    if body.refine_text and body.refine_text.strip():
-        prefill = state.setdefault("prefill", {})
-        prefill["refine_text"] = body.refine_text.strip()
+    graph_input = await _graph_input(graph, chat_id, body)
 
     # Mark a run as in progress up front. A client that reloads mid-search reads this flag
     # and resumes (polls until it clears) instead of seeing an idle screen and assuming the
@@ -194,7 +196,7 @@ async def post_message(chat_id: int, body: MessageIn,
         stopped = False
 
         async def consume():
-            async for ev in run_graph_events(graph, state, thread_id(chat_id)):
+            async for ev in run_graph_events(graph, graph_input, thread_id(chat_id)):
                 acc["events"].append(ev)
                 if ev["type"] == "message":
                     acc["final_message"] = ev["content"]

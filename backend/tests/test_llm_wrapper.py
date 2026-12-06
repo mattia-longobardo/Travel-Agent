@@ -70,9 +70,8 @@ def _assert_strict(node, path="$"):
 
 
 def test_node_schemas_are_valid_strict_schemas():
-    from app.agent.nodes import intake, scout
-    for s in (intake.BRIEF_SCHEMA, scout.DESTINATIONS_SCHEMA, scout.HOTEL_DEST_SCHEMA,
-              scout.INTENT_SCHEMA, scout.SPECIFIC_SCHEMA, scout.FOLLOWUP_SCHEMA):
+    from app.agent.nodes import plan, understand
+    for s in (understand.UNDERSTANDING_SCHEMA, plan.DESTINATIONS_SCHEMA, plan.HOTEL_DEST_SCHEMA):
         _assert_strict(s["schema"])
 
 
@@ -230,15 +229,15 @@ def _seq_client(*answers):
 
 @pytest.mark.asyncio
 async def test_off_contract_output_moves_to_the_fallback_model():
-    from app.agent.contracts import FollowupIntent
-    client = _seq_client('{"intent": "maybe"}', '{"intent": "chat"}')
+    from app.agent.contracts import SearchPlan
+    client = _seq_client('{"destinations": [{"name": "Lisbona"}]}', '{"destinations": []}')
     tok = telemetry.start_run()
     try:
-        out = await OpenAILLM(client, "main", "reserve").complete_json("s", "u", schema=FollowupIntent)
+        out = await OpenAILLM(client, "main", "reserve").complete_json("s", "u", schema=SearchPlan)
         spans = telemetry.snapshot()["spans"]
     finally:
         telemetry.reset(tok)
-    assert out == {"intent": "chat"}
+    assert out == {"destinations": []}
     assert client.chat.completions.models == ["main", "reserve"]
     assert [(s["name"], s["ok"]) for s in spans] == [("main", False), ("reserve", True)]
     assert spans[0]["error"] == "invalid_output"
@@ -269,16 +268,16 @@ def test_contract_schemas_are_strict():
 
 
 @pytest.mark.asyncio
-async def test_invalid_llm_output_in_intake_is_a_visible_error_not_a_crash():
-    from app.agent.nodes.intake import REPHRASE_MESSAGE, intake_node
+async def test_invalid_llm_output_in_understand_is_a_visible_error_not_a_crash():
+    from app.agent.nodes.understand import REPHRASE_MESSAGE, understand_node
     llm = OpenAILLM(_seq_client("[]", "{}"), "main", "reserve")
-    out = await intake_node({"messages": [{"role": "user", "content": "Lisbona a maggio"}]}, llm)
-    assert out["intake_failed"] is True and out["final_message"] == REPHRASE_MESSAGE
+    out = await understand_node({"last_message": "Lisbona a maggio"}, llm)
+    assert out["intent"] == "chat" and out["final_message"] == REPHRASE_MESSAGE
 
 
 @pytest.mark.asyncio
-async def test_invalid_llm_output_in_scout_falls_back_without_crashing():
-    from app.agent.nodes.scout import scout_node
+async def test_invalid_llm_output_in_plan_falls_back_without_crashing():
+    from app.agent.nodes.plan import plan_node
     llm = OpenAILLM(_seq_client(*["{}"] * 8), "main")
-    out = await scout_node({"constraints": {"destination_hint": "al mare"}, "origin_iata": ["MXP"]}, llm)
+    out = await plan_node({"constraints": {"destination_hint": "al mare"}, "origin_iata": ["MXP"]}, llm)
     assert out["destinations"] == [] and "riformularla" in out["final_message"]
