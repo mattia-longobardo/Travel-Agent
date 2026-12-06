@@ -2,6 +2,8 @@ import json
 
 import pytest
 
+from app.agent.providers import ProviderRegistry
+
 from app.routers import properties
 from app.routers.properties import property_details
 
@@ -45,7 +47,7 @@ async def test_property_details_exposes_characteristics_without_checkout_ids():
     })
     out = await property_details(
         hotel_id=77, search_id=123, date_from="2026-09-01", date_to="2026-09-05",
-        user=object(), mcp=mcp,
+        user=object(), providers=ProviderRegistry(mcp, only=("lastminute",)),
     )
     assert out["name"] == "Casa Navona"
     assert out["original_url"] == (
@@ -79,7 +81,7 @@ async def test_property_details_returns_partial_payload_when_provider_fails():
         date_from="2026-09-09",
         date_to="2026-09-15",
         user=object(),
-        mcp=FailingMcp(),
+        providers=ProviderRegistry(FailingMcp(), only=("lastminute",)),
     )
 
     assert out == {
@@ -116,7 +118,7 @@ async def test_property_details_returns_partial_payload_for_expired_search_sessi
         date_from="2026-09-01",
         date_to="2026-09-05",
         user=object(),
-        mcp=mcp,
+        providers=ProviderRegistry(mcp, only=("lastminute",)),
     )
 
     assert out["id"] == 77
@@ -142,7 +144,7 @@ async def test_partial_payload_survives_original_url_resolver_failure(monkeypatc
         date_from="2026-09-01",
         date_to="2026-09-05",
         user=object(),
-        mcp=mcp,
+        providers=ProviderRegistry(mcp, only=("lastminute",)),
     )
 
     assert out["details_status"] == "partial"
@@ -181,7 +183,7 @@ async def test_property_details_exposes_all_public_features_and_provider_coordin
     })
     out = await property_details(
         hotel_id=88, search_id=999, date_from="2026-09-01", date_to="2026-09-05",
-        destination="Milano", user=object(), mcp=mcp,
+        destination="Milano", user=object(), providers=ProviderRegistry(mcp, only=("lastminute",)),
     )
     assert out["facilities"] == ["Piscina", "Wi-Fi"]
     assert out["policies"] == {

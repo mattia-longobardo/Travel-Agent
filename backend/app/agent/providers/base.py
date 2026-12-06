@@ -42,7 +42,7 @@ class Adapter:
     tools: frozenset[str] = frozenset()
     manifest_sha256: str | None = None
     structured: bool = False  # read structuredContent instead of the text parts
-    concurrency: int = 4  # parallel calls per node run
+    concurrency: int = 6  # calls in flight to this provider, shared by all the nodes
 
     def server(self, settings) -> dict | None:
         """McpManager spec (transport, url or command); None disables the provider."""

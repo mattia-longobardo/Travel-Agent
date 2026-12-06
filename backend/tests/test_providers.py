@@ -257,11 +257,13 @@ async def test_a_failing_provider_does_not_block_the_others():
     token = telemetry.start_run()
     try:
         reg = ProviderRegistry(Mcp(), adapters=(Broken(), Kiwi()), only=("broken", "kiwi"))
-        [[broken, kiwi]] = await reg.search("search_flights", [SearchQuery(dest=BCN, slots=SLOT, adults=2)])
+        [[broken, kiwi]], failures = await reg.search(
+            "search_flights", [SearchQuery(dest=BCN, slots=SLOT, adults=2)])
         spans = telemetry.snapshot()["spans"]
     finally:
         telemetry.reset(token)
     assert broken == [] and len(kiwi) == 5
+    assert [(f["provider"], f["kind"]) for f in failures] == [("broken", "error")]
     provider_spans = {s["name"]: s for s in spans if s["kind"] == "provider"}
     assert provider_spans["broken"]["ok"] is False
     assert "parser exploded" in provider_spans["broken"]["error"]

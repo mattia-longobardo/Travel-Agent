@@ -226,6 +226,7 @@ async def intake_node(state, llm) -> dict:
         "generate_more": False,
         "refine_text": None,
         "intake_failed": False,
+        "failures": None,  # provider failures belong to one turn
     }
     coords = state.get("origin_coords")
     if coords:

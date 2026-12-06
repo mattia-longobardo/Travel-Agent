@@ -4,7 +4,7 @@ from fastapi.responses import RedirectResponse
 
 from app.agent.checkout import mint_link, safe_lastminute_url
 from app.agent.links import HOTEL_FALLBACK_URL
-from app.deps import get_current_user, get_mcp
+from app.deps import get_current_user, get_providers
 from app.models import User
 from app.property_urls import safe_public_property_url
 from app.redis_client import get_redis
@@ -56,5 +56,5 @@ async def go_checkout(
     ids = {"_pricing_id": pricing_id, "_rate_id": rate_id, "date_from": date_from,
            "date_to": date_to, "_search_id": search_id if search_id.isdigit() else None,
            "_hotel_internal_id": hotel_id if hotel_id.isdigit() else None}
-    url = safe_lastminute_url(await mint_link(get_mcp(), ids))
+    url = safe_lastminute_url(await mint_link(get_providers().direct("lastminute"), ids))
     return RedirectResponse(url or safe_lastminute_url(fallback) or _DEFAULT, status_code=302)

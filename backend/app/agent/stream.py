@@ -23,7 +23,8 @@ async def run_graph_events(graph, state, thread_id) -> AsyncIterator[dict]:
     Events:
     - agent_step running when a node starts, done when it ends (a node span in telemetry)
     - question (if pending_question is present, stops here)
-    - package (one per ranked card)
+    - package (one per ranked card, streamed by the presenter before its summary)
+    - failures (providers that did not answer, when any)
     - message (final message)
     - done (final marker)
 
@@ -38,8 +39,15 @@ async def run_graph_events(graph, state, thread_id) -> AsyncIterator[dict]:
     config = {"configurable": {"thread_id": thread_id}}
 
     # "tasks" emits one event when a node starts and one (with "result") when it ends.
+    # "custom" carries the cards the presenter streams before its summary is ready.
     started: dict[str, float] = {}
-    async for task in graph.astream(state, config, stream_mode="tasks"):
+    streamed_cards = False
+    async for mode, task in graph.astream(state, config, stream_mode=["tasks", "custom"]):
+        if mode == "custom":
+            if isinstance(task, dict) and task.get("type") == "package":
+                streamed_cards = True
+                yield task
+            continue
         node = task.get("name") or ""
         if node.startswith("__"):
             continue
@@ -87,9 +95,14 @@ async def run_graph_events(graph, state, thread_id) -> AsyncIterator[dict]:
         yield {"type": "done"}
         return
 
-    # Emit packages (ranked cards).
-    for card in values.get("ranked", []):
-        yield {"type": "package", "data": card}
+    # Emit packages (ranked cards), unless the presenter already streamed them.
+    if not streamed_cards:
+        for card in values.get("ranked", []):
+            yield {"type": "package", "data": card}
+
+    # Sources that did not answer this turn (the message also names them).
+    if values.get("failures"):
+        yield {"type": "failures", "data": values["failures"]}
 
     # Emit final message if present.
     if values.get("final_message"):

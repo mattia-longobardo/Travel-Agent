@@ -3,6 +3,9 @@
 ``create_cart`` creates a real cart on lastminute, so the presenter no longer mints a link per
 card: it emits an internal ``/api/go/checkout`` URL that carries the ids and a safe fallback,
 and the go router mints the link on click (``mint_link``).
+
+``call`` is ``ProviderRegistry.direct("lastminute")``: allowlisted tool names, the provider's
+concurrency limit and circuit breaker, no cache (None when lastminute is off).
 """
 import asyncio
 import json
@@ -11,10 +14,8 @@ from urllib.parse import urlencode, urlparse
 
 from app.agent.links import italian_storefront_url
 from app.agent.providers.lastminute import (
-    CREATE_CART, CREATE_CHECKOUT_LINK, NAME, SELECT_HOTEL, flight_details_summary,
+    CREATE_CART, CREATE_CHECKOUT_LINK, SELECT_HOTEL, flight_details_summary,
 )
-
-NS = NAME + "__"
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ def _first_dict(raw: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-async def resolve_ids(mcp, card, needs_flight_details: bool = False
+async def resolve_ids(call, card, needs_flight_details: bool = False
                       ) -> tuple[str | None, str | None, str | None]:
     """Resolve (pricing_id, rate_id) and, when asked, exact-package flight details.
 
@@ -56,10 +57,10 @@ async def resolve_ids(mcp, card, needs_flight_details: bool = False
     if pid and rid and not needs_flight_details:
         return str(pid), str(rid), None
     sid, hid = card.get("_search_id"), card.get("_hotel_internal_id")
-    if not (mcp and sid and hid and card.get("date_from") and card.get("date_to")):
+    if not (call and sid and hid and card.get("date_from") and card.get("date_to")):
         return (str(pid) if pid else None, str(rid) if rid else None, None)
     try:
-        data = _first_dict(await mcp.call_tool(NS + SELECT_HOTEL, {
+        data = _first_dict(await call(SELECT_HOTEL, {
             "search_id": int(sid), "hotel_internal_id": int(hid),
             "date_from": card["date_from"], "date_to": card["date_to"]}))
         if not data:
@@ -76,15 +77,15 @@ async def resolve_ids(mcp, card, needs_flight_details: bool = False
     return (str(pid) if pid else None, str(rid) if rid else None, None)
 
 
-async def generate_link(mcp, pricing_id, rate_id) -> str | None:
+async def generate_link(call, pricing_id, rate_id) -> str | None:
     """Checkout URL for a room rate: create_cart, then create_checkout_link. None on failure."""
     try:
-        cart = _first_dict(await mcp.call_tool(NS + CREATE_CART, {
+        cart = _first_dict(await call(CREATE_CART, {
             "pricing_id": pricing_id, "rate_id": rate_id, "lang": "it"}))
         if not cart.get("cart_id"):
             return None
-        link = _first_dict(await mcp.call_tool(NS + CREATE_CHECKOUT_LINK,
-                                               {"cart_id": str(cart["cart_id"])}))
+        link = _first_dict(await call(CREATE_CHECKOUT_LINK,
+                                      {"cart_id": str(cart["cart_id"])}))
         url = link.get("checkout_url")
         # Only an https link reaches the redirect.
         return italian_storefront_url(url) if isinstance(url, str) and url.startswith("https://") else None
@@ -93,14 +94,14 @@ async def generate_link(mcp, pricing_id, rate_id) -> str | None:
         return None
 
 
-async def mint_link(mcp, ids: dict) -> str | None:
+async def mint_link(call, ids: dict) -> str | None:
     """resolve → create_cart → create_checkout_link within MINT_TIMEOUT; None on failure."""
-    if not mcp:
+    if not call:
         return None
     try:
         async with asyncio.timeout(MINT_TIMEOUT):
-            pid, rid, _ = await resolve_ids(mcp, ids)
-            return await generate_link(mcp, pid, rid) if pid and rid else None
+            pid, rid, _ = await resolve_ids(call, ids)
+            return await generate_link(call, pid, rid) if pid and rid else None
     except Exception:  # incl. TimeoutError
         log.warning("checkout mint failed", exc_info=True)
         return None

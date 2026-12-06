@@ -4,17 +4,21 @@ from app.agent.stream import run_graph_events
 
 class FakeGraph:
     """Simula astream(stream_mode="tasks"): un evento di inizio e uno di fine per nodo."""
-    def __init__(self, updates, final):
+    def __init__(self, updates, final, custom=()):
         self._updates = updates
         self._final = final
+        self._custom = custom
 
     async def astream(self, state, config, stream_mode="tasks"):
-        assert stream_mode == "tasks"
+        assert stream_mode == ["tasks", "custom"]
         for i, u in enumerate(self._updates):
             for node, result in u.items():
-                yield {"id": f"t{i}", "name": node, "input": {}, "triggers": ()}
-                yield {"id": f"t{i}", "name": node, "error": None, "result": result,
-                       "interrupts": []}
+                yield "tasks", {"id": f"t{i}", "name": node, "input": {}, "triggers": ()}
+                if node == "presenter":
+                    for ev in self._custom:
+                        yield "custom", ev
+                yield "tasks", {"id": f"t{i}", "name": node, "error": None, "result": result,
+                                "interrupts": []}
 
     async def aget_state(self, config):
         return type("S", (), {"values": self._final})()
@@ -162,3 +166,60 @@ async def test_running_before_done_and_node_spans_recorded():
     assert steps == [("intake", "running"), ("intake", "done"),
                      ("scout", "running"), ("scout", "done")]
     assert [(s["kind"], s["name"]) for s in spans] == [("node", "intake"), ("node", "scout")]
+
+
+@pytest.mark.asyncio
+async def test_streamed_cards_are_not_emitted_twice_and_failures_follow():
+    card = {"id": "pkg-1", "destination": "Tenerife (TFS)", "price_per_person": 350}
+    failures = [{"provider": "lastminute", "capability": "search_packages", "kind": "timeout",
+                 "message": ""}]
+    final = {"pending_question": None, "final_message": "ok", "ranked": [card],
+             "failures": failures}
+    graph = FakeGraph([{"presenter": {"final_message": "ok"}}], final,
+                      custom=[{"type": "package", "data": card}])
+    evs = [e async for e in run_graph_events(graph, {}, "t1")]
+    types = [e["type"] for e in evs]
+    assert types.count("package") == 1
+    assert types.index("package") < types.index("failures") < types.index("message")
+
+
+@pytest.mark.asyncio
+async def test_cards_stream_before_the_summary_is_ready():
+    """Real graph: the summary LLM call only returns after the consumer has received a card,
+    so the run completes only if the cards are streamed before the summary."""
+    import asyncio
+    from langgraph.graph import END, StateGraph
+    from app.agent.nodes.presenter import presenter_node
+    from app.agent.state import TravelState
+
+    got_card = asyncio.Event()
+
+    class SlowSummary:
+        async def complete_text(self, system, user):
+            await got_card.wait()
+            return "Riassunto."
+
+    g = StateGraph(TravelState)
+    async def presenter(s):
+        return await presenter_node(s, SlowSummary())
+
+    g.add_node("presenter", presenter)
+    g.set_entry_point("presenter")
+    g.add_edge("presenter", END)
+    from langgraph.checkpoint.memory import MemorySaver
+    graph = g.compile(checkpointer=MemorySaver())
+    ranked = [{"kind": "flight_only", "destination": f"D{i}", "price_per_person": 100 + i}
+              for i in range(3)]
+    evs = []
+
+    async def consume():
+        async for ev in run_graph_events(graph, {"ranked": ranked}, "t-stream"):
+            evs.append(ev)
+            if ev["type"] == "package":
+                got_card.set()
+
+    await asyncio.wait_for(consume(), 5)
+    types = [e["type"] for e in evs]
+    assert types.count("package") == 3
+    assert max(i for i, t in enumerate(types) if t == "package") < types.index("message")
+    assert [e["data"]["destination"] for e in evs if e["type"] == "package"] == ["D0", "D1", "D2"]

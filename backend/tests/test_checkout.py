@@ -4,6 +4,12 @@ import json
 import pytest
 
 from app.agent import checkout
+from app.agent.providers import ProviderRegistry
+
+
+def _direct(mcp):
+    """The lastminute caller the app passes to the checkout (registry allowlist and breaker)."""
+    return ProviderRegistry(mcp, only=("lastminute",)).direct("lastminute")
 
 
 class _CartMcp:
@@ -26,7 +32,7 @@ class _CartMcp:
 async def test_generate_link_uses_cart_then_checkout():
     mcp = _CartMcp({"cart_id": "C"}, {"cart_id": "C2",
                    "checkout_url": "https://secure.lastminute.com/hdp/checkout/carts/C2"})
-    assert await checkout.generate_link(mcp, "P", "R") == "https://secure.lastminute.com/hdp/checkout/carts/C2"
+    assert await checkout.generate_link(_direct(mcp), "P", "R") == "https://secure.lastminute.com/hdp/checkout/carts/C2"
     assert mcp.calls == ["create_cart", "create_checkout_link"]
 
 
@@ -38,7 +44,7 @@ async def test_generate_link_uses_cart_then_checkout():
     ({"cart_id": "C"}, {"success": False}),
 ])
 async def test_generate_link_returns_none_for_fallback(cart, link):
-    assert await checkout.generate_link(_CartMcp(cart, link), "P", "R") is None
+    assert await checkout.generate_link(_direct(_CartMcp(cart, link)), "P", "R") is None
 
 
 @pytest.mark.asyncio
@@ -47,7 +53,7 @@ async def test_mint_link_resolves_hotel_ids_then_creates_cart():
                    select={"pricing_id": "PID", "room_options": [{"rate_id": "RID"}]})
     ids = {"_search_id": "1", "_hotel_internal_id": "7", "date_from": "2026-08-18",
            "date_to": "2026-08-25"}
-    assert await checkout.mint_link(mcp, ids) == "https://secure.lastminute.com/c/C"
+    assert await checkout.mint_link(_direct(mcp), ids) == "https://secure.lastminute.com/c/C"
     assert mcp.calls == ["select_hotel_options", "create_cart", "create_checkout_link"]
 
 
@@ -59,7 +65,7 @@ async def test_mint_link_timeout_returns_none(monkeypatch):
         async def call_tool(self, name, args):
             await asyncio.sleep(1)
 
-    assert await checkout.mint_link(Hanging(), {"_pricing_id": "P", "_rate_id": "R"}) is None
+    assert await checkout.mint_link(_direct(Hanging()), {"_pricing_id": "P", "_rate_id": "R"}) is None
 
 
 def test_checkout_path_needs_ids():

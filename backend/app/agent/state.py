@@ -4,6 +4,11 @@ from typing import TypedDict, Optional, Annotated
 def _merge(a: dict | None, b: dict | None) -> dict:
     return {**(a or {}), **(b or {})}
 
+def _add_or_reset(a: list | None, b: list | None) -> list:
+    """Provider failures of the turn: the search nodes append, None (set by intake at the start
+    of every turn) clears them."""
+    return [] if b is None else [*(a or []), *b]
+
 class TravelState(TypedDict, total=False):
     chat_id: int
     messages: list
@@ -41,6 +46,7 @@ class TravelState(TypedDict, total=False):
     flights: Annotated[dict, _merge]
     hotels: Annotated[dict, _merge]
     packages: Annotated[dict, _merge]
+    failures: Annotated[list, _add_or_reset]  # ProviderError dicts of this turn's searches
     ranked: list
     final_message: str
     intake_failed: bool  # the LLM could not read the request: the turn ends asking to rephrase

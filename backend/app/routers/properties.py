@@ -15,7 +15,7 @@ import httpx
 from fastapi import APIRouter, Depends, Query
 
 from app.agent.providers.lastminute import NAME as LASTMINUTE, SELECT_HOTEL
-from app.deps import get_current_user, get_mcp
+from app.deps import get_current_user, get_providers
 from app.models import User
 from app.property_urls import resolve_public_property_url
 from app.redis_client import get_redis
@@ -392,7 +392,7 @@ async def property_details(
     date_to: str = Query(...),
     destination: str = "",
     user: User = Depends(get_current_user),
-    mcp=Depends(get_mcp),
+    providers=Depends(get_providers),
 ):
     del user  # Access control is the only use of the injected user.
     # Resolve the public presentation URL independently from the short-lived provider search
@@ -400,7 +400,10 @@ async def property_details(
     # data and offer the verified original property page.
     original_url_task = asyncio.create_task(_resolve_original_url(hotel_id))
     try:
-        raw = await mcp.call_tool(f"{LASTMINUTE}__{SELECT_HOTEL}", {
+        call = providers.direct(LASTMINUTE)
+        if call is None:
+            raise LookupError("lastminute is not enabled")
+        raw = await call(SELECT_HOTEL, {
             "search_id": search_id,
             "hotel_internal_id": hotel_id,
             "date_from": date_from,

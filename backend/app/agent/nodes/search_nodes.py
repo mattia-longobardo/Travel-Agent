@@ -16,12 +16,13 @@ def query_for(state, dest: dict) -> SearchQuery:
         preferred=tuple(state.get("preferred_hotels") or ()))
 
 
-async def run_search(state, providers, capability: str) -> dict[str, list[dict]]:
+async def run_search(state, providers, capability: str) -> tuple[dict[str, list[dict]], list[dict]]:
+    """Offers per destination iata, and the providers that failed (ProviderError dicts)."""
     out: dict[str, list[dict]] = {}
     if providers is None:
-        return out
+        return out, []
     destinations = state.get("destinations", [])
-    results = await providers.search(capability, [query_for(state, d) for d in destinations])
+    results, failures = await providers.search(capability, [query_for(state, d) for d in destinations])
     for dest, per_provider in zip(destinations, results):
         out[dest["iata"]] = [offer for offers in per_provider for offer in offers]
-    return out
+    return out, failures

@@ -8,6 +8,7 @@ from app.agent.providers.lastminute import flight_summary_has_times
 from app.agent.price import parse_price
 from app.agent import telemetry
 from app.agent.checkout import checkout_path, resolve_ids
+from app.agent.providers import ProviderRegistry
 from app.agent.providers.base import SearchQuery
 
 log = logging.getLogger(__name__)
@@ -31,6 +32,20 @@ BADGE_REASON = {
     "upgrade": "Upgrade premium, vicino al tetto di spesa.",
     None: "Valida alternativa entro budget.",
 }
+
+_SOURCE_LABEL = {"search_flights": "voli", "search_stays": "hotel e case",
+                 "search_packages": "pacchetti volo+hotel"}
+
+
+def failures_notice(failures: list[dict] | None) -> str:
+    """One line naming the sources that did not answer this turn, or "" when all did."""
+    missing = sorted({f"{_SOURCE_LABEL.get(f.get('capability'), f.get('capability'))} "
+                      f"({f.get('provider')})" for f in failures or []})
+    if not missing:
+        return ""
+    return ("Fonti non disponibili in questa ricerca: " + ", ".join(missing)
+            + ". Le altre proposte sono aggiornate.")
+
 
 _CONCURRENCY = 8
 _RESOLVE_TIMEOUT = 12.0  # seconds per card for the read-only flight-details lookup
@@ -57,7 +72,7 @@ async def _enrich(providers, ranked) -> dict[tuple, dict]:
                for c in cards.values()]
     try:
         async with asyncio.timeout(ENRICH_TIMEOUT):
-            results = await providers.search("enrich", queries)
+            results, _ = await providers.search("enrich", queries)
     except Exception:
         log.warning("enrichment failed", exc_info=True)
         return {}
@@ -65,20 +80,20 @@ async def _enrich(providers, ranked) -> dict[tuple, dict]:
             for key, parts in zip(cards, results)}
 
 
-async def _package_details(mcp, card) -> tuple[str | None, str | None, str | None]:
+async def _package_details(call, card) -> tuple[str | None, str | None, str | None]:
     """Exact-package flight details (read-only select_hotel_options), bounded in time.
     No cart is created here: carts are created only when the user clicks."""
     needs = card.get("kind") == "package" and not flight_summary_has_times(card.get("flight_summary"))
-    if not (mcp and needs):
+    if not (call and needs):
         return None, None, None
     try:
         async with asyncio.timeout(_RESOLVE_TIMEOUT):
-            return await resolve_ids(mcp, card, needs_flight_details=True)
+            return await resolve_ids(call, card, needs_flight_details=True)
     except Exception:  # incl. TimeoutError: the card keeps its fallback summary
         return None, None, None
 
 
-async def _resolve_urls(mcp, card, adults) -> tuple[
+async def _resolve_urls(call, card, adults) -> tuple[
     str, str | None, str | None, str | None, str | None, str | None
 ]:
     """Return URLs plus an optional exact-package flight-summary enrichment.
@@ -112,7 +127,7 @@ async def _resolve_urls(mcp, card, adults) -> tuple[
         image_url=card.get("image_url"), stars=card.get("hotel_stars"),
         rating=card.get("hotel_rating"),
     )
-    pid, rid, enriched_flight_summary = await _package_details(mcp, card)
+    pid, rid, enriched_flight_summary = await _package_details(call, card)
     # Stays from a provider without a click-time checkout (trivago) carry their own deeplink.
     deeplink = card.get("_hotel_deeplink")
     if card.get("kind") == "separate":
@@ -166,7 +181,9 @@ async def presenter_node(state, llm, mcp=None, providers=None) -> dict:
         scope = f" nella zona {area}" if area else ""
         msg = (f"Non ho trovato proposte{scope} per le date e la destinazione indicate. "
                "Vuoi spostare le date, allungare/accorciare il soggiorno o provare un'altra zona?")
-        if failed := telemetry.failed_providers():
+        if notice := failures_notice(state.get("failures")):
+            msg += f"\n\n{notice}"
+        elif failed := telemetry.failed_providers():
             msg += f" (Non hanno risposto: {', '.join(failed)}.)"
         return {"final_message": msg, "ranked": []}
 
@@ -193,38 +210,65 @@ async def presenter_node(state, llm, mcp=None, providers=None) -> dict:
                              f"{int(budget)}€ a persona; le altre rientrano.")
         else:
             grounding.append(f"Tutte le proposte rientrano nel budget di {int(budget)}€ a persona.")
-    try:
-        final = (await llm.complete_text(SYSTEM, " ".join(grounding)) or "").strip()
-    except Exception:
-        log.exception("presenter LLM call failed, using the deterministic summary")
-        final = ""
-    final = final or _fallback_summary(ranked, cheapest, budget, over_budget)
+    async def summarize() -> str:
+        try:
+            final = (await llm.complete_text(SYSTEM, " ".join(grounding)) or "").strip()
+        except Exception:
+            log.exception("presenter LLM call failed, using the deterministic summary")
+            final = ""
+        final = final or _fallback_summary(ranked, cheapest, budget, over_budget)
+        if notice := failures_notice(state.get("failures")):
+            final += f"\n\n{notice}"
+        return final
 
     adults = state.get("adults", 1) or 1
     sem = asyncio.Semaphore(_CONCURRENCY)
+    registry = providers or (ProviderRegistry(mcp, only=("lastminute",)) if mcp else None)
+    call = registry.direct("lastminute") if registry else None
 
     async def resolve(c):
         async with sem:
-            return await _resolve_urls(mcp, c, adults)
+            return await _resolve_urls(call, c, adults)
 
-    resolved, extras = await asyncio.gather(asyncio.gather(*(resolve(c) for c in ranked)),
-                                            _enrich(providers, ranked))
-
+    # The summary runs in parallel with the links and the enrichment, and each card is streamed
+    # (in rank order) as soon as it is complete: the user sees the cards before the summary.
+    emit = _stream_writer()
     cards = []
-    for c, (booking_url, flight_url, hotel_url, property_url, review_url,
-            enriched_flight_summary) in zip(ranked, resolved):
-        # flight_pp/hotel_pp/flight_url/hotel_url do not start with "_", so they survive stripping.
-        card = {k: v for k, v in c.items() if not k.startswith("_")}
-        if card.get("kind") == "package":
-            card["flight_summary"] = _package_flight_summary(c, enriched_flight_summary)
-        card["reason"] = card.get("reason") or BADGE_REASON.get(card.get("badge"))
-        card["booking_url"] = booking_url
-        card["flight_url"] = flight_url
-        card["hotel_url"] = hotel_url
-        # The property/details page is deliberately distinct from checkout URLs. ``review_url``
-        # remains as a compatibility alias while clients migrate to the clearer property_url name.
-        card["property_url"] = property_url
-        card["review_url"] = review_url
-        card.update(extras.get(_enrich_key(c), {}))
-        cards.append(card)
-    return {"final_message": final, "ranked": cards}
+    async with asyncio.TaskGroup() as tg:
+        summary = tg.create_task(summarize())
+        extras_task = tg.create_task(_enrich(providers, ranked))
+        resolving = [tg.create_task(resolve(c)) for c in ranked]
+        extras = await extras_task
+        for c, task in zip(ranked, resolving):
+            card = _card(c, await task, extras.get(_enrich_key(c), {}))
+            cards.append(card)
+            emit({"type": "package", "data": card})
+    return {"final_message": summary.result(), "ranked": cards}
+
+
+def _stream_writer():
+    """LangGraph's custom-stream writer inside a graph run; a no-op when the node is called
+    directly (tests, scripts)."""
+    try:
+        from langgraph.config import get_stream_writer
+        return get_stream_writer()
+    except Exception:
+        return lambda _event: None
+
+
+def _card(c: dict, resolved: tuple, extras: dict) -> dict:
+    booking_url, flight_url, hotel_url, property_url, review_url, enriched_flight_summary = resolved
+    # flight_pp/hotel_pp/flight_url/hotel_url do not start with "_", so they survive stripping.
+    card = {k: v for k, v in c.items() if not k.startswith("_")}
+    if card.get("kind") == "package":
+        card["flight_summary"] = _package_flight_summary(c, enriched_flight_summary)
+    card["reason"] = card.get("reason") or BADGE_REASON.get(card.get("badge"))
+    card["booking_url"] = booking_url
+    card["flight_url"] = flight_url
+    card["hotel_url"] = hotel_url
+    # The property/details page is deliberately distinct from checkout URLs. ``review_url``
+    # remains as a compatibility alias while clients migrate to the clearer property_url name.
+    card["property_url"] = property_url
+    card["review_url"] = review_url
+    card.update(extras)
+    return card

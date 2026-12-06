@@ -56,6 +56,14 @@ def get_mcp() -> McpManager:
     return McpManager(server_specs(get_settings()))
 
 
+@lru_cache
+def get_providers():
+    """The process-wide ProviderRegistry: its concurrency limits and circuit breakers are
+    shared by the graph, the checkout redirect and the property page."""
+    from app.agent.providers import ProviderRegistry
+    return ProviderRegistry(get_mcp())
+
+
 from app.agent.llm import OpenAILLM
 from app.agent.graph import build_graph
 
@@ -86,9 +94,8 @@ def get_graph():
     else:
         from langgraph.checkpoint.memory import MemorySaver
         checkpointer = MemorySaver()
-    from app.agent.providers import ProviderRegistry
     return build_graph(llm, mcp, checkpointer=checkpointer, llm_fast=llm_fast,
-                       providers=ProviderRegistry(mcp))
+                       providers=get_providers())
 
 
 def thread_id(chat_id: int) -> str:

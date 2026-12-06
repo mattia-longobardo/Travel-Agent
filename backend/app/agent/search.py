@@ -37,11 +37,10 @@ def get_search_cache() -> SearchCache:
     return _cache
 
 
-async def bounded_call(mcp, tool: str, args: dict, sem: asyncio.Semaphore,
-                       timeout: float = CALL_TIMEOUT) -> str:
-    """One MCP tool call (or its cached result) under the shared semaphore with a hard timeout.
-    Any failure (error, timeout, cancellation of the MCP layer) returns "[]" so the
-    caller's normalizer yields zero offers instead of crashing the node."""
+async def cached_call(mcp, tool: str, args: dict, sem: asyncio.Semaphore,
+                      timeout: float = CALL_TIMEOUT) -> str:
+    """One MCP tool call (or its cached result) under ``sem`` with a hard timeout. The outcome
+    is recorded in the run telemetry; a failure raises (unwrapped from anyio's TaskGroup)."""
     async def call():
         async with sem:
             async with asyncio.timeout(timeout):
@@ -59,9 +58,19 @@ async def bounded_call(mcp, tool: str, args: dict, sem: asyncio.Semaphore,
         telemetry.mcp_result(False, err)
         telemetry.provider_result(provider, False, err)
         telemetry.span("mcp", tool, t0, ok=False, provider=provider, error=err)
-        return "[]"
+        raise exc
     telemetry.mcp_result(True)
     telemetry.provider_result(provider, True)
     telemetry.cache_result(outcome)
     telemetry.span("mcp", tool, t0, cache=outcome, provider=provider)
     return raw
+
+
+async def bounded_call(mcp, tool: str, args: dict, sem: asyncio.Semaphore,
+                       timeout: float = CALL_TIMEOUT) -> str:
+    """``cached_call`` that never raises: any failure (error, timeout, cancellation of the MCP
+    layer) returns "[]" so the caller's normalizer yields zero offers."""
+    try:
+        return await cached_call(mcp, tool, args, sem, timeout)
+    except Exception:
+        return "[]"

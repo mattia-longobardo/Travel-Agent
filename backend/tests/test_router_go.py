@@ -1,5 +1,7 @@
 import fakeredis.aioredis
 import pytest
+
+from app.agent.providers import ProviderRegistry
 from starlette.requests import Request
 
 from app.agent.links import HOTEL_FALLBACK_URL
@@ -67,7 +69,7 @@ async def test_go_checkout_redirects_to_minted_link(monkeypatch):
         return "https://secure.lastminute.com/hdp/checkout/carts/C"
 
     monkeypatch.setattr(go, "mint_link", fake_mint)
-    monkeypatch.setattr(go, "get_mcp", lambda: object())
+    monkeypatch.setattr(go, "get_providers", lambda: ProviderRegistry(object(), only=("lastminute",)))
     response = await go.go_checkout(**_ctx(), pricing_id="P", rate_id="R", search_id="12", hotel_id="x",
                                     date_from="", date_to="", fallback="")
     assert response.headers["location"] == "https://secure.lastminute.com/hdp/checkout/carts/C"
@@ -86,7 +88,7 @@ async def test_go_checkout_falls_back_safely(monkeypatch, minted, fallback, expe
         return minted
 
     monkeypatch.setattr(go, "mint_link", fake_mint)
-    monkeypatch.setattr(go, "get_mcp", lambda: object())
+    monkeypatch.setattr(go, "get_providers", lambda: ProviderRegistry(object(), only=("lastminute",)))
     response = await go.go_checkout(**_ctx(), pricing_id="P", rate_id="R", search_id="", hotel_id="",
                                     date_from="", date_to="", fallback=fallback)
     assert response.status_code == 302
@@ -120,7 +122,7 @@ async def test_go_checkout_rate_limited_per_user(monkeypatch):
         return None
 
     monkeypatch.setattr(go, "mint_link", fake_mint)
-    monkeypatch.setattr(go, "get_mcp", lambda: object())
+    monkeypatch.setattr(go, "get_providers", lambda: ProviderRegistry(object(), only=("lastminute",)))
     ctx = _ctx("same-origin")
     args = dict(pricing_id="P", rate_id="R", search_id="", hotel_id="", date_from="",
                 date_to="", fallback="")
