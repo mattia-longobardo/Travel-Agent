@@ -198,10 +198,15 @@ def _candidates_for_dest(dest, flights, hotels, packages, mode="flight_hotel") -
     return deduped[:MAX_PER_DEST]
 
 
+def _over_budget(card, budget) -> bool:
+    pp = card.get("price_per_person")
+    return isinstance(budget, (int, float)) and isinstance(pp, (int, float)) and pp > budget
+
+
 def _unmet(card, budget, min_stars) -> list[str]:
     warnings: list[str] = []
     pp = card.get("price_per_person")
-    if isinstance(budget, (int, float)) and isinstance(pp, (int, float)) and pp > budget:
+    if _over_budget(card, budget):
         warnings.append(f"Supera il budget di {round(pp - budget)}€ a persona")
     if card.get("kind") == "flight_only":
         return warnings  # no hotel on the card: the star constraint does not apply
@@ -252,7 +257,8 @@ async def optimizer_node(state) -> dict:
         nights = _nights(c.get("date_from"), c.get("date_to"), fallback_nights)
         c2 = {"id": f"pkg-{i+1}", "nights": nights,
               "badge": "cheapest" if i == 0 else None, "reason": "",
-              "unmet": _unmet(c, budget, min_stars), **c}
+              "unmet": _unmet(c, budget, min_stars),
+              "over_budget": _over_budget(c, budget), **c}
         # All accepted candidates are EUR. Set it explicitly after merging so a stale state/card
         # value can never make a GBP amount appear with an EUR label (or vice versa).
         c2["currency"] = EUR

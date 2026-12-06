@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { login } from "@/lib/auth";
@@ -80,6 +81,9 @@ export default function LoginPage() {
             </span>
           </label>
           {err && <p role="alert" className="text-sm text-destructive">{err}</p>}
+          <Link href="/reset-password" className="-mt-2 w-fit text-sm font-semibold underline-offset-4 hover:underline">
+            Password dimenticata?
+          </Link>
           <button type="submit"
             className="h-12 rounded-[3px] bg-sign text-base font-bold text-primary transition-colors hover:bg-sign-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
             Accedi

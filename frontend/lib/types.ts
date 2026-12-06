@@ -69,6 +69,8 @@ export interface PackageCardData {
   flight_summary?: string;
   image_url?: string | null;
   unmet?: string[];
+  // Price per person above the budget of the brief.
+  over_budget?: boolean;
   reason?: string;
   booking_url?: string | null;
   // Lazy lastminute hotel-detail link target used by the "Vedi hotel" action.

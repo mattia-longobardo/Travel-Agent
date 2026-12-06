@@ -141,6 +141,10 @@ export function adminUpdateUser(id: number, body: { is_active?: boolean; usernam
   return json<AdminUser>(`/api/admin/users/${id}`, { method: "PATCH", headers: jsonHeaders, body: JSON.stringify(body) });
 }
 
+export function adminPasswordResetLink(id: number): Promise<{ url: string; expires_in: number }> {
+  return json<{ url: string; expires_in: number }>(`/api/admin/users/${id}/password-reset-link`, { method: "POST" });
+}
+
 export async function adminDeleteUser(id: number): Promise<void> {
   const r = await fetch(`/api/admin/users/${id}`, { method: "DELETE", credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, `DELETE /api/admin/users/${id} -> ${r.status}`);

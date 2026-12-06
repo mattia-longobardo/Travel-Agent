@@ -16,7 +16,7 @@ from app.agent.search import set_search_cache
 from app.agent.search_cache import SearchCache
 
 FX = Path(__file__).parent / "fixtures" / "mcp" / "lastminute"
-NEW_FIELDS = {"flight_provider", "hotel_provider", "hotel_advertiser"}
+NEW_FIELDS = {"flight_provider", "hotel_provider", "hotel_advertiser", "over_budget"}
 BASE = {"destinations": [{"name": "Barcellona", "iata": "BCN"}], "origin_iata": ["MXP"],
         "date_from": "2027-02-12", "date_to": "2027-02-15", "adults": 2, "budget_per_person": 400}
 SCENARIOS = {"flight_hotel": {}, "flight_only": {"search_mode": "flight_only"},

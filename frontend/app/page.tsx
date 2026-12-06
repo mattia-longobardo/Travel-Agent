@@ -25,6 +25,7 @@ import { exportPackagesXlsx } from "@/lib/excel";
 import { Button } from "@/components/ui/button";
 import type { AccommodationType, BriefData, ChatGroup, ChatSummary, ChatTitleEvent, Me, QuestionEvent, ResultBatch, SearchMode, View, ChatActions } from "@/lib/types";
 import { MessageBubble } from "@/components/MessageBubble";
+import { OverBudgetBanner, noneWithinBudget } from "@/components/OverBudgetBanner";
 import { exportMarkdown } from "@/lib/exportMarkdown";
 
 // One centred column: the conversation and the composer share its width at every viewport.
@@ -506,6 +507,7 @@ export default function Page() {
               <MessageBubble key={`${m.role}-${i}`} role={m.role} content={m.content} createdAt={m.created_at} />
             ))}
             {sending && <AgentTimeline steps={steps} />}
+            {noneWithinBudget(packages) && <OverBudgetBanner />}
             {packages.length > 0 && (
               <DepartureBoard
                 title={resultTitle}

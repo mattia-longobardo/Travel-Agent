@@ -50,6 +50,7 @@ class Understanding(_Strict):
     ``destinations``, accept the proposals as they are, ask for other proposals)."""
 
     intent: Literal["new_search", "keep", "chat", "confirm", "proceed", "refine"]
+    off_topic: bool  # not about travel: the node answers with a fixed refusal
     brief: BriefDelta
     specific_destination: bool
     destinations: list[str]

@@ -57,11 +57,23 @@ Copy `.env.example` to `.env` and fill it in. On the homeserver the variables ar
 | `FLI_MCP_COMMAND`, `OPEN_METEO_MCP_COMMAND` | Commands of the stdio servers (defaults: the copies installed in the image; empty disables) |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | First admin, created at startup (`ADMIN_PASSWORD`: at least 12 characters) |
 | `CHECKPOINT_RETENTION_DAYS` | Days of inactivity before the agent state of a chat is deleted (default `90`, minimum `1`) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Password reset e-mail (Stalwart, port `465` implicit TLS or STARTTLS on another port; `SMTP_FROM` defaults to `SMTP_USER`). Empty `SMTP_HOST`: no e-mail, the admin creates the reset link |
 
 ## Models and prompt caching
 
 - **Choice** (2026-12-06, prices per 1M tokens input/output): `gpt-6-luna` ($0.10/$0.50) for the short JSON classifiers, `gpt-6.1-terra` ($1/$5, "clear, natural writing") for the summary. On the test conversations they match `gpt-4.1`/`gpt-4.1-mini` in quality at about a third of the cost. A failed call is sent again to the fallback model of its tier; if that fails too, the node uses its deterministic answer.
 - **Prompt caching** (GPT-5.6 and later): every request puts the static system prompt in a `developer` message with an explicit cache breakpoint (`prompt_cache_options.mode = explicit`), so only the static prefix is written to the cache (1.25× the input price, once per 30 min) and read at 0.05–0.1×; the variable part after it is never written. A prefix is cached only from 1,024 tokens: today only the Intake prompt (with its examples) is long enough, and it runs on every turn. Keep dynamic values (dates, user data) out of the system prompts. Models that reject the cache options (e.g. `gpt-4.1`) get a plain request.
+
+## Password reset
+
+- **Request** (`/reset-password`, `POST /api/auth/password-reset/request`): the same answer for every e-mail (no user enumeration); the e-mail is sent after the response. Rate limit: 3 requests per e-mail per 15 minutes (`429` above, for any e-mail); at most 30 reset e-mails per 15 minutes in total (above, the e-mail is skipped with the same answer).
+- **Admin link** (users page, "Genera link di reset", `POST /api/admin/users/{id}/password-reset-link`): for users without a working e-mail or when SMTP is not configured. The admin passes the link on.
+- **Token**: 256 bits, valid 1 hour and once; Redis (DB of the sessions) keeps only its SHA-256 (`pwreset:<sha256>`), a new token replaces the previous one. The token is in the URL fragment (`/reset-password#<token>`), so it never reaches a server log.
+- **Confirm** (`POST /api/auth/password-reset/confirm`): new password of at least 12 characters, then every session of the user is closed.
+
+## Guardrails
+
+`app/agent/guardrails.py`: the agent handles travel only and treats user text and provider/MCP content as data. Every system prompt ends with the same security rules; a deterministic check refuses prompt-injection patterns before any LLM call; understand returns `off_topic` and the node answers with a fixed refusal (the LLM text is never shown); a reply or summary that quotes a system prompt is replaced.
 
 ## Data retention
 

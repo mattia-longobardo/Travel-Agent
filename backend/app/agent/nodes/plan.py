@@ -6,6 +6,7 @@ import logging
 from langgraph.types import interrupt
 
 from app.agent.contracts import HotelDestinations, SearchPlan, strict_schema
+from app.agent.guardrails import RULES
 from app.agent.llm import LLMOutputError
 from app.agent.nodes.understand import merge_brief, read_message
 
@@ -33,7 +34,7 @@ SYSTEM = (
     "e description (1-2 frasi: com'e il posto e cosa farci). "
     "Rispondi SOLO JSON: "
     "{\"destinations\":[{\"name\":..,\"iata\":..,\"reason\":..,\"description\":..}]}."
-)
+) + RULES
 
 # Resolve a destination the user has ALREADY named to its airport — the city itself, never
 # similar/nearby alternatives. Kept distinct from SYSTEM (which proposes alternatives) so a
@@ -46,7 +47,7 @@ RESOLVE_SYSTEM = (
     "Tokyo→HND). Includi name, iata, reason e description (1-2 frasi: com'è il posto e cosa farci). "
     "Rispondi SOLO JSON {\"destinations\":[{\"name\":..,\"iata\":..,\"reason\":..,\"description\":..}]} "
     "con UNA SOLA destinazione: quella indicata."
-)
+) + RULES
 
 QUESTION_ID = "selected_destination"
 
@@ -54,7 +55,7 @@ HOTEL_DEST_SYSTEM = (
     "Per ciascun hotel indicato restituisci la destinazione di ricerca: name (città) e iata "
     "(codice IATA dell'aeroporto più vicino servito). Rispondi SOLO JSON "
     "{\"destinations\":[{\"name\":..,\"iata\":..}]}. Massimo una destinazione per hotel."
-)
+) + RULES
 
 
 async def _destinations_for_hotels(llm, hotels: list[str]) -> list[dict]:

@@ -1,9 +1,16 @@
 from typing import Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 class LoginIn(BaseModel):
     email: str
     password: str
+
+class PasswordResetRequestIn(BaseModel):
+    email: str = Field(max_length=255)
+
+class PasswordResetConfirmIn(BaseModel):
+    token: str = Field(max_length=128)
+    new_password: str = Field(max_length=256)
 
 class UserOut(BaseModel):
     id: int
