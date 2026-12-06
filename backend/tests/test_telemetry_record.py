@@ -61,3 +61,24 @@ async def test_one_telemetry_row_per_turn(telemetry_client):
     assert row.node_path == ["intake", "scout"]
     assert row.ok is True
     assert row.message_id is not None
+
+
+async def mcp_down_events(graph, state, thread_id):
+    from app.agent import telemetry
+    yield {"type": "agent_step", "agent": "flight", "status": "running", "label": "x"}
+    telemetry.mcp_result(False, "lastminute__search_flights: ConnectionError: 403")
+    yield {"type": "message", "content": "servizio non raggiungibile"}
+    yield {"type": "done"}
+
+
+@pytest.mark.asyncio
+async def test_mcp_outage_marks_run_failed(telemetry_client, monkeypatch):
+    c = telemetry_client
+    monkeypatch.setattr("app.routers.agent.run_graph_events", mcp_down_events)
+    await c.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
+    cid = (await c.post("/api/chats", json={"title": "x"})).json()["id"]
+    await c.post(f"/api/chats/{cid}/messages", json={"content": "Canarie agosto"})
+    async with c._sm() as db:
+        row = (await db.execute(select(RunTelemetry).where(RunTelemetry.chat_id == cid))).scalar_one()
+    assert row.ok is False
+    assert row.error.startswith("mcp_unavailable: lastminute__search_flights")

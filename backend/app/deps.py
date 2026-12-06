@@ -47,11 +47,7 @@ def get_mcp() -> McpManager:
     settings = get_settings()
     servers = {}
     if settings.lastminute_mcp_url:
-        servers["lastminute"] = {
-            "transport": "stdio",
-            "command": "npx",
-            "args": ["-y", "mcp-remote", settings.lastminute_mcp_url],
-        }
+        servers["lastminute"] = {"transport": "http", "url": settings.lastminute_mcp_url}
     return McpManager(servers)
 
 

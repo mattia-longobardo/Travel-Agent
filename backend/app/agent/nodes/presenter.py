@@ -6,6 +6,7 @@ from app.agent.links import (
 )
 from app.agent.nodes.package import flight_details_summary, flight_summary_has_times
 from app.agent.price import parse_price
+from app.agent import telemetry
 from app.agent.tool_perimeters import NS
 
 SYSTEM = ("Sei il Concierge. Riassumi in italiano, in 2-4 frasi, le proposte di viaggio trovate, "
@@ -15,6 +16,11 @@ SYSTEM = ("Sei il Concierge. Riassumi in italiano, in 2-4 frasi, le proposte di 
           "soluzioni o che non hai trovato nulla. "
           "Non sollevare problemi di budget a meno che il riepilogo non indichi esplicitamente che "
           "alcune card superano il budget; in quel caso accennane il numero senza scoraggiare.")
+
+MCP_UNAVAILABLE_MESSAGE = (
+    "Il servizio di ricerca offerte di lastminute.com non è raggiungibile in questo momento, "
+    "quindi non ho potuto cercare voli e hotel. Non dipende dalle date o dalla destinazione: "
+    "riprova tra qualche minuto.")
 
 BADGE_REASON = {
     "cheapest": "Opzione più economica entro il tuo budget.",
@@ -166,6 +172,8 @@ def _package_flight_summary(card, enriched: str | None) -> str:
 
 async def presenter_node(state, llm, mcp=None) -> dict:
     ranked = state.get("ranked", [])
+    if not ranked and telemetry.mcp_unavailable():
+        return {"final_message": MCP_UNAVAILABLE_MESSAGE, "ranked": []}
     if not ranked:
         # Bugs 2/3: empty results are a date/destination problem, never a budget one. The budget
         # never filters or hides cards, so it must never be blamed (and no "€" figure appears).

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import re
 import time
 from typing import Literal
@@ -31,6 +32,8 @@ _ACTIVE_RUNS: dict[int, asyncio.Task] = {}
 # Runs cancelled because a NEWER message superseded them (not a user Stop): they are
 # discarded silently — no "interrotta" bubble, and run_active stays owned by the new run.
 _SUPERSEDED: set[int] = set()
+
+log = logging.getLogger(__name__)
 
 STOPPED_MESSAGE = "🛑 Ricerca interrotta. Scrivimi pure per riprovare o modificare la richiesta."
 
@@ -210,6 +213,11 @@ async def post_message(chat_id: int, body: MessageIn,
         _ACTIVE_RUNS[chat_id] = graph_task
         try:
             await asyncio.wait_for(graph_task, timeout=RUN_TIMEOUT_SECS)
+            mcp_err = telemetry.mcp_unavailable()
+            if mcp_err:
+                # The presenter already told the user; record the outage so ok=false in Analytics.
+                err = f"mcp_unavailable: {mcp_err}"
+                log.warning("run %s: %s", chat_id, err)
         except asyncio.TimeoutError:
             err = "run_timeout"
             await queue.put({"type": "error",
