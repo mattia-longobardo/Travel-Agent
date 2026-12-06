@@ -16,6 +16,18 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Disposable Postgres for the checkpointer tests (they skip without TEST_POSTGRES_CONNINFO).
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_POSTGRES_CONNINFO: host=localhost port=5432 dbname=postgres user=postgres password=test
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - if: hashFiles('**/package.json') != ''

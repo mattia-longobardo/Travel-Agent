@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     admin_username: str = "admin"
     admin_password: str = Field(min_length=12)
     admin_email: str = "admin@example.com"
+    # Agent state of a chat untouched for this long is deleted (messages stay). See README.
+    checkpoint_retention_days: int = Field(default=90, ge=1)
 
     @property
     def checkpoint_conninfo(self) -> str:

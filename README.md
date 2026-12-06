@@ -4,7 +4,7 @@ Self-hosted AI travel planning assistant on `travel.longobardo.me`. A LangGraph 
 
 ## Architecture
 
-- **Backend** (`backend/`, FastAPI): a LangGraph state machine with 7 agents in sequence: Intake (parses the query, origin from browser geolocation), Destination Scout, Flight, Hotel, Package, Budget Optimizer, Presenter. Each agent has a scoped subset of the lastminute tools. Checkpointing uses `MemorySaver` (single instance).
+- **Backend** (`backend/`, FastAPI): a LangGraph state machine with 7 agents in sequence: Intake (parses the query, origin from browser geolocation), Destination Scout, Flight, Hotel, Package, Budget Optimizer, Presenter. Each agent has a scoped subset of the lastminute tools. The agent state is checkpointed to PostgreSQL (`AsyncPostgresSaver`, `checkpoint_*` tables, see Data retention).
 - **SSE contract**: `POST /api/chats/{chat_id}/messages` streams JSON lines: `agent_step`, `question` (stops the stream), `package`, `message`, `done`.
 - **Frontend** (`frontend/`, Next.js 16, React 19, Tailwind v4, shadcn/ui): `/login` and the chat at `/` (agent timeline, question chips, package cards).
 - **Data**: shared PostgreSQL (`db_internal`) for users, chats, messages and settings; shared Redis (DB index 4) for sessions.
@@ -16,7 +16,7 @@ Self-hosted AI travel planning assistant on `travel.longobardo.me`. A LangGraph 
 make help      # list the targets
 make install   # frontend dependencies (the backend runs through uv)
 make lint      # ESLint on the frontend
-make test      # backend tests (SQLite + fakeredis, no services) and frontend tests
+make test      # backend tests (SQLite + fakeredis) and frontend tests; the checkpointer tests also need TEST_POSTGRES_CONNINFO (a disposable Postgres, as in CI)
 ```
 
 Release: push a tag `vX.Y.Z` on `main`; `.github/workflows/release.yml` publishes `ghcr.io/mattia-longobardo/travel-agent:vX.Y.Z` (public). The homeserver runs that image from the homelab `travel/` stack (version + digest); `docker-compose.yml` here is for local runs only.
@@ -35,6 +35,15 @@ Copy `.env.example` to `.env` and fill it in. On the homeserver the variables ar
 | `TRAVEL_AGENT_OPENAI_API_KEY`, `OPENAI_MODEL` | LLM calls |
 | `LASTMINUTE_MCP_URL` | lastminute MCP endpoint (anonymous search) |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | First admin, created at startup (`ADMIN_PASSWORD`: at least 12 characters) |
+| `CHECKPOINT_RETENTION_DAYS` | Days of inactivity before the agent state of a chat is deleted (default `90`, minimum `1`) |
+
+## Data retention
+
+The LangGraph agent state of each chat (thread `chat-<id>`) is in the `checkpoint_*` tables of the `travel` database. It contains the full conversation, so it is not kept forever:
+
+- **Deleted chats**: deleting a chat, emptying the trash or deleting a user deletes the agent state of those chats at once (best effort: a failure only logs and leaves the rows to the daily job).
+- **Daily job** (`app/checkpoint_retention.py`, at start-up and then every 24 h): deletes the threads whose chat no longer exists and the threads with no checkpoint newer than `CHECKPOINT_RETENTION_DAYS`. It logs `checkpoint retention (N days): deleted X threads, Y checkpoints, Z blobs, W writes`.
+- **Why 90 days**: a trip is usually planned and booked within about three months; a chat untouched for longer refers to a trip that is done or abandoned. Only the agent state goes: the messages stay in `messages` and are still shown, and the next message in that chat starts a new search.
 
 ## License
 
