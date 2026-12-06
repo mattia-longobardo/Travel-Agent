@@ -1,3 +1,4 @@
+import { safeHref } from "@/lib/utils";
 import { AlertTriangle, ArrowRight, CalendarDays, Hotel, House, Plane } from "lucide-react";
 import {
   AccommodationViewButton,
@@ -24,16 +25,6 @@ function dateRange(from?: string | null, to?: string | null): string {
   const b = formatDay(to);
   if (a && b) return `${a} – ${b}`;
   return a || b;
-}
-
-function safeHttpUrl(url?: string | null): string | undefined {
-  if (!url) return undefined;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function BookingButton({ href, children, secondary = false }: {
@@ -75,9 +66,9 @@ export function MobilePackageCard({ data }: { data: PackageCardData }) {
   const isFlightOnly = data.kind === "flight_only";
   const accommodation = accommodationLabel(data);
   const AccommodationIcon = accommodation === "Casa" ? House : Hotel;
-  const bookingHref = safeHttpUrl(data.booking_url);
-  const hotelHref = safeHttpUrl(data.hotel_url) ?? (isHotelOnly ? bookingHref : undefined);
-  const flightHref = safeHttpUrl(data.flight_url) ?? (isFlightOnly ? bookingHref : undefined);
+  const bookingHref = safeHref(data.booking_url);
+  const hotelHref = safeHref(data.hotel_url) ?? (isHotelOnly ? bookingHref : undefined);
+  const flightHref = safeHref(data.flight_url) ?? (isFlightOnly ? bookingHref : undefined);
   const flightLine = [data.departure_iata ? `da ${data.departure_iata}` : "", data.flight_summary || ""]
     .filter(Boolean)
     .join(" · ");
