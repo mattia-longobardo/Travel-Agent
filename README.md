@@ -1,6 +1,6 @@
 # Travel Agent
 
-Self-hosted AI travel planning assistant on `travel.longobardo.me`. A LangGraph multi-agent backend (FastAPI) and a Next.js 16 frontend, connected through Server-Sent Events, find and compare flights, hotels and flight+hotel packages by dates, budget and preferences. Search data comes from the lastminute MCP through the native Python streamable HTTP client (`mcp` SDK, pinned). `GET /api/health/mcp` checks the MCP connection (200 or 503, cached 30 s). Multi-user, with per-user chat history, sharing and autosave to PostgreSQL.
+Self-hosted AI travel planning assistant on `travel.longobardo.me`. A LangGraph multi-agent backend (FastAPI) and a Next.js 16 frontend, connected through Server-Sent Events, find and compare flights, hotels and flight+hotel packages by dates, budget and preferences. Search data comes from the lastminute MCP through the native Python streamable HTTP client (`mcp` SDK, pinned). `GET /api/health/mcp` (admin only) checks the MCP connection (200 or 503, cached 30 s, one check at a time). Multi-user, with per-user chat history, sharing and autosave to PostgreSQL.
 
 ## Architecture
 
@@ -34,7 +34,7 @@ Copy `.env.example` to `.env` and fill it in. On the homeserver the variables ar
 | `TRAVEL_AGENT_REDIS_PASSWORD` | Shared Redis |
 | `TRAVEL_AGENT_OPENAI_API_KEY`, `OPENAI_MODEL` | LLM calls |
 | `LASTMINUTE_MCP_URL` | lastminute MCP endpoint (anonymous search) |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | First admin, created at startup |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | First admin, created at startup (`ADMIN_PASSWORD`: at least 12 characters) |
 
 ## License
 

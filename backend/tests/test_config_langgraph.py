@@ -21,3 +21,15 @@ def test_settings_reject_empty_secret(monkeypatch):
     monkeypatch.setenv("SESSION_SECRET", "")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+@pytest.mark.parametrize("password,ok", [("x" * 11, False), ("x" * 12, True)])
+def test_admin_password_min_length(monkeypatch, password, ok):
+    from pydantic import ValidationError
+    from app.config import Settings
+    monkeypatch.setenv("ADMIN_PASSWORD", password)
+    if ok:
+        assert Settings(_env_file=None).admin_password == password
+    else:
+        with pytest.raises(ValidationError, match="admin_password"):
+            Settings(_env_file=None)

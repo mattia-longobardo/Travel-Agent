@@ -59,7 +59,7 @@ All must pass, with timeout `300s` (GitOps `--wait`):
 1. Active version: step 4 above.
 2. Essential dependencies: `docker inspect -f '{{.State.Health.Status}}' travel-agent` = `healthy` (the entrypoint stops on a failed migration).
 3. Functional flow: `curl -fsS https://travel.longobardo.me/api/health` returns `{"status":"ok"}` and `https://travel.longobardo.me/login` returns `200`.
-4. External search (informative, does not block the deploy): `curl -fsS https://travel.longobardo.me/api/health/mcp` returns `{"status":"ok",...}`; `503` means the lastminute MCP is not reachable.
+4. External search (informative, does not block the deploy): `docker logs travel-agent` shows `MCP ready: <n> tools`. `GET /api/health/mcp` is admin only: from the internet without a session it returns `401`; with an admin session it returns `{"status":"ok",...}` or `503` when the lastminute MCP is not reachable.
 
 ## Rollback and notification
 

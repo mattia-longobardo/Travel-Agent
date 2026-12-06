@@ -11,7 +11,7 @@ async def test_ensure_admin_idempotent():
     async with engine.begin() as c:
         await c.run_sync(Base.metadata.create_all)
     sm = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    st = Settings(admin_username="root", admin_password="pw", admin_email="r@x")
+    st = Settings(admin_username="root", admin_password="pw-long-enough", admin_email="r@x")
     async with sm() as s:
         await ensure_admin(s, st)
         await ensure_admin(s, st)  # second call must not duplicate
@@ -29,7 +29,7 @@ async def test_clear_stale_run_flags():
     async with engine.begin() as c:
         await c.run_sync(Base.metadata.create_all)
     sm = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    st = Settings(admin_username="root", admin_password="pw", admin_email="r@x")
+    st = Settings(admin_username="root", admin_password="pw-long-enough", admin_email="r@x")
     async with sm() as s:
         await ensure_admin(s, st)
         admin = (await s.execute(select(User))).scalars().first()

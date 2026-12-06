@@ -40,7 +40,7 @@ async def test_forget_chats_without_postgres_is_a_noop():
 
 
 def test_checkpoint_conninfo_quotes_the_password():
-    s = Settings(session_secret="s", admin_password="a", db_travel_password="p w'x",
+    s = Settings(session_secret="s", admin_password="a" * 12, db_travel_password="p w'x",
                  postgres_host="db")
     from psycopg.conninfo import conninfo_to_dict
     assert conninfo_to_dict(s.checkpoint_conninfo)["password"] == "p w'x"
