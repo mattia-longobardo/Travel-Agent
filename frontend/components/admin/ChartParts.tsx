@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import type { ChartBucket } from "@/lib/chartData";
 
 export const fmtInt = (n: number) => (n ?? 0).toLocaleString("it-IT");
@@ -62,5 +63,26 @@ export function ChartDataTable({ caption, columns, rows }: {
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** Column headers of the Analytics tables: sentence case, like the departures board head. */
+export const TABLE_HEAD = "border-b text-left text-xs font-semibold text-muted-foreground";
+
+/** Text tones of a run outcome; each is >= 4.5:1 on the white card. */
+export const OUTCOME_TONE = {
+  success: "text-go-ink",
+  error: "text-destructive",
+  cancelled: "text-muted-foreground",
+  none: "text-muted-foreground",
+} as const;
+
+/** Status as colored text with a dot, as in the "Stato" column of the departures board. */
+export function StatusText({ tone, children }: { tone: keyof typeof OUTCOME_TONE; children: ReactNode }) {
+  return (
+    <span className={"inline-flex items-center gap-2 whitespace-nowrap text-sm font-semibold " + OUTCOME_TONE[tone]}>
+      <span aria-hidden="true" className="size-[7px] shrink-0 rounded-full bg-current" />
+      {children}
+    </span>
   );
 }

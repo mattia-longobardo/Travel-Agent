@@ -1,4 +1,4 @@
-import type { AnalyticsDay } from "@/lib/types";
+import type { AnalyticsDay, RunSpan } from "@/lib/types";
 
 export type Granularity = "day" | "week" | "month";
 
@@ -69,3 +69,22 @@ export function bucketDays(days: AnalyticsDay[]): ChartBucket[] {
 export const GRANULARITY_LABEL: Record<Granularity, string> = {
   day: "per giorno", week: "per settimana", month: "per mese",
 };
+
+export type ProviderStat = { provider: string; calls: number; failures: number; avgMs: number; lastError: string | null };
+
+/** MCP calls per search provider across the runs of a chat, most failures first. */
+export function providerStats(runs: { spans?: RunSpan[] | null }[]): ProviderStat[] {
+  const acc = new Map<string, ProviderStat & { totalMs: number }>();
+  for (const span of runs.flatMap((r) => r.spans ?? [])) {
+    if (span.kind !== "mcp") continue;
+    const provider = span.provider || span.name.split("__")[0];
+    const s = acc.get(provider) ?? { provider, calls: 0, failures: 0, avgMs: 0, lastError: null, totalMs: 0 };
+    s.calls += 1;
+    s.totalMs += span.ms;
+    if (!span.ok) { s.failures += 1; s.lastError = span.error ?? s.lastError; }
+    acc.set(provider, s);
+  }
+  return [...acc.values()]
+    .map(({ totalMs, ...s }) => ({ ...s, avgMs: Math.round(totalMs / s.calls) }))
+    .sort((a, b) => b.failures - a.failures || b.calls - a.calls || a.provider.localeCompare(b.provider));
+}

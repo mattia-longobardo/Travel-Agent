@@ -219,6 +219,11 @@ export type AnalyticsErrorRow = {
 };
 export type ErrorsResult = { items: AnalyticsErrorRow[]; total: number; page: number; page_size: number };
 export type AnalyticsOwner = { id: number; username: string };
+export type RunSpan = {
+  kind: "node" | "mcp" | "llm"; name: string; start_ms: number; ms: number; ok: boolean;
+  provider?: string; error?: string; cache?: string;
+};
+
 export type AnalyticsChatDetail = {
   range: string;
   chat: { id: number; title: string; owner_username: string; created_at: string };
@@ -227,6 +232,8 @@ export type AnalyticsChatDetail = {
     created_at: string; node_path: string[]; total_tokens: number; latency_ms: number;
     model: string | null; cost_usd: number | null; ok: boolean; error: string | null;
     outcome: AnalyticsOutcome;
+    /** Timed steps of the run; null on runs recorded before v0.3.0. */
+    spans?: RunSpan[] | null;
   }[];
   stats: {
     message_count: number; run_count: number; total_tokens: number; avg_latency_ms: number;

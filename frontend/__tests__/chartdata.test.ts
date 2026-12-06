@@ -1,4 +1,4 @@
-import { bucketDays, granularityFor } from "@/lib/chartData";
+import { bucketDays, granularityFor, providerStats } from "@/lib/chartData";
 import type { AnalyticsDay } from "@/lib/types";
 
 function days(from: string, n: number): AnalyticsDay[] {
@@ -38,4 +38,18 @@ test("aggregates by month beyond a year and shows the year in ticks", () => {
 test("adds the year to day ticks only where the year changes", () => {
   const b = bucketDays(days("2026-12-30", 4));
   expect(b.map((x) => x.tick)).toEqual(["30 dic 2026", "31 dic", "1 gen 2027", "2 gen"]);
+});
+
+test("providerStats counts MCP calls and failures per provider, worst first", () => {
+  const mcp = (provider: string, ok: boolean, ms: number, error?: string) =>
+    ({ kind: "mcp" as const, name: `${provider}__search`, provider, start_ms: 0, ms, ok, error });
+  const stats = providerStats([
+    { spans: [mcp("kiwi", true, 100), mcp("trivago", false, 300, "TimeoutError"), { kind: "node", name: "intake", start_ms: 0, ms: 5, ok: true }] },
+    { spans: [mcp("kiwi", true, 300), mcp("trivago", true, 100)] },
+    { spans: null },
+  ]);
+  expect(stats).toEqual([
+    { provider: "trivago", calls: 2, failures: 1, avgMs: 200, lastError: "TimeoutError" },
+    { provider: "kiwi", calls: 2, failures: 0, avgMs: 200, lastError: null },
+  ]);
 });

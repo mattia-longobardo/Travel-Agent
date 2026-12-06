@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, BarChart3, Download, RefreshCw, Search } from "lucide-react";
+import { AlertCircle, Download, RefreshCw, Search } from "lucide-react";
 import {
   me, adminOverview, adminPaths, adminModels, adminChats, adminAnalyticsOwners, adminChatsCsvUrl,
 } from "@/lib/api";
@@ -17,26 +17,15 @@ import { AnalyticsCostChart } from "@/components/admin/AnalyticsCostChart";
 import { AnalyticsPathChart } from "@/components/admin/AnalyticsPathChart";
 import { ModelBreakdownTable } from "@/components/admin/ModelBreakdownTable";
 import { ChatsAnalyticsTable } from "@/components/admin/ChatsAnalyticsTable";
-import { SplitFlap } from "@/components/SplitFlap";
-import { TravelMark } from "@/components/Brand";
+import { AnalyticsHeader, ANALYTICS_WIDTH, BoardKpi as Kpi, KpiBoard } from "@/components/admin/AnalyticsChrome";
 
 const fmtNum = (n: number) => (n ?? 0).toLocaleString("it-IT");
 const fmtLat = (ms: number) => (!ms ? "0 ms" : ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)} ms`);
 const fmtUsd = (n: number) => `$${n.toFixed(n < 0.01 ? 6 : 2)}`;
 
-function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2.5 text-left">
-      <span className="text-sm font-semibold text-board-muted">{label}</span>
-      <SplitFlap text={value.replace(/\s/g, "")} size={22} className="flex-wrap" />
-      {sub && <span className="text-xs text-board-muted">{sub}</span>}
-    </div>
-  );
-}
-
 function ErrorNotice({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
+    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[3px] border-l-4 border-destructive bg-card px-4 py-3 text-sm">
       <AlertCircle aria-hidden className="size-4 text-destructive" />
       <span className="min-w-0 flex-1">{message}</span>
       <Button type="button" variant="outline" size="sm" className="gap-2" onClick={onRetry}>
@@ -209,22 +198,12 @@ export default function AdminAnalytics() {
 
   return (
     <main className="min-h-screen bg-background">
-      <header className="sticky top-0 z-20 bg-primary text-primary-foreground">
-        <div className="mx-auto flex h-15 max-w-[105rem] items-center gap-3 px-2 sm:px-[clamp(1.5rem,3vw,3.5rem)]">
-          <button type="button" aria-label="Indietro" onClick={() => router.push("/")}
-            className="grid size-10 place-items-center rounded-[3px] hover:bg-white/10">
-            <ArrowLeft aria-hidden="true" className="size-5" />
-          </button>
-          <TravelMark />
-          <h1 className="text-lg font-bold">Analytics</h1>
-          <p className="hidden text-sm text-[#b7bcc1] md:block">Attività, affidabilità, costi e percorsi del sistema</p>
-        </div>
-      </header>
-      <div className="mx-auto flex max-w-[105rem] flex-col gap-6 px-3 py-6 sm:px-[clamp(1.5rem,3vw,3.5rem)] md:py-8">
+      <AnalyticsHeader title="Analytics" subtitle="Attività, affidabilità, costi e percorsi del sistema" onBack={() => router.push("/")} />
+      <div className={`${ANALYTICS_WIDTH} flex flex-col gap-6 py-6 md:py-8`}>
         <div className="flex flex-wrap items-center justify-end gap-3">
           <select
             aria-label="Proprietario chat"
-            className="h-9 rounded-[3px] border bg-card px-2 text-sm font-semibold"
+            className="h-9 rounded-[3px] border border-input bg-card px-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring"
             value={userId}
             onChange={(event) => selectUser(event.target.value)}
           >
@@ -242,7 +221,7 @@ export default function AdminAnalytics() {
             {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-28 w-full" />)}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-x-4 gap-y-6 rounded-[4px] bg-board p-5 sm:p-6 lg:grid-cols-3 xl:grid-cols-6">
+          <KpiBoard className="lg:grid-cols-3 xl:grid-cols-6">
             <Kpi label="Run" value={fmtNum(overview?.total_runs ?? 0)} sub={`${fmtNum(overview?.total_messages ?? 0)} messaggi`} />
             <Kpi label="Chat create o attive" value={fmtNum(overview?.total_chats ?? 0)} sub={`${fmtNum(overview?.total_users ?? 0)} proprietari nel periodo`} />
             <Kpi
@@ -261,7 +240,7 @@ export default function AdminAnalytics() {
               value={fmtNum(overview?.total_tokens ?? 0)}
               sub={`${fmtNum(overview?.total_prompt_tokens ?? 0)} in · ${fmtNum(overview?.total_completion_tokens ?? 0)} out`}
             />
-          </div>
+          </KpiBoard>
         )}
 
         <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
@@ -291,7 +270,7 @@ export default function AdminAnalytics() {
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><BarChart3 aria-hidden className="size-5" /> Percorsi più usati</CardTitle>
+              <CardTitle>Percorsi più usati</CardTitle>
               <p className="text-xs text-muted-foreground">I rami di ricerca eseguiti in parallelo sono riuniti nello stesso percorso logico.</p>
             </CardHeader>
             <CardContent>{loadingDashboard && !overview ? <Skeleton className="h-40 w-full" /> : <AnalyticsPathChart paths={paths} />}</CardContent>

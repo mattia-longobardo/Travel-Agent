@@ -1,17 +1,18 @@
 "use client";
 import type { AnalyticsPath } from "@/lib/types";
 
-// Fixed color per LangGraph node, so a node keeps its color in every row. The color is only on
-// the dot and border; the text stays in --foreground for contrast.
-const PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
+// Fixed marker color per LangGraph node, so a node keeps its color in every row. Red and green
+// are left out: on these pages they mean error and success. The color is only on the marker;
+// the node name stays in --foreground for contrast.
+const PALETTE = ["#121416", "#8a6d00", "#2f6690", "#7a4f8a", "#7d848b", "#a33a73"];
 const NODE_COLORS: Record<string, string> = {
-  intake: "var(--chart-3)",
-  scout: "var(--chart-5)",
-  flight: "var(--chart-1)",
-  hotel: "var(--chart-2)",
-  package: "var(--chart-4)",
-  optimizer: "var(--foreground)",
-  presenter: "var(--muted-foreground)",
+  intake: "#7d848b",
+  scout: "#8a6d00",
+  flight: "#121416",
+  hotel: "#2f6690",
+  package: "#7a4f8a",
+  optimizer: "var(--sign)",
+  presenter: "#a33a73",
 };
 
 export function nodeColor(node: string): string {
@@ -30,13 +31,12 @@ export function PathChips({ path }: { path: string[] }) {
     <span className="flex flex-wrap items-center gap-1">
       {path.map((node, i) => (
         <span key={`${node}-${i}`} className="flex items-center gap-1">
-          {i > 0 && <span aria-hidden className="text-muted-foreground">→</span>}
+          {i > 0 && <span aria-hidden className="text-muted-foreground">›</span>}
           <span
             data-node-color={nodeColor(node)}
-            className="flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium text-foreground"
-            style={{ borderColor: nodeColor(node), backgroundColor: `color-mix(in oklch, ${nodeColor(node)} 10%, transparent)` }}
+            className="flex items-center gap-1.5 rounded-[3px] border border-border bg-card px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground"
           >
-            <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: nodeColor(node) }} />
+            <span aria-hidden className="size-2 rounded-[1px] ring-1 ring-foreground/25" style={{ backgroundColor: nodeColor(node) }} />
             {node}
           </span>
         </span>
@@ -59,23 +59,23 @@ export function AnalyticsPathGraph({ paths }: { paths: AnalyticsPath[] }) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <ol className="flex flex-col">
       {sorted.map((p, idx) => {
         const pct = Math.max(4, Math.round((p.count / max) * 100));
         return (
-          <div key={idx} className="flex flex-col gap-1.5" data-testid="path-row">
+          <li key={idx} className="flex flex-col gap-2 border-t py-3 first:border-t-0 first:pt-0" data-testid="path-row">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <PathChips path={p.path} />
-              <div className="shrink-0 text-xs text-muted-foreground sm:text-right">
-                <span className="font-semibold text-foreground">{p.count}</span> run · {fmtMs(p.avg_latency_ms)} · {Math.round(p.avg_tokens)} tok
+              <div className="shrink-0 text-xs text-muted-foreground tabular-nums sm:text-right">
+                <span className="text-sm font-bold text-foreground">{p.count}</span> run · {fmtMs(p.avg_latency_ms)} · {Math.round(p.avg_tokens)} tok
               </div>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded bg-muted">
-              <div className="h-2 rounded bg-primary" style={{ width: `${pct}%` }} />
+            <div aria-hidden className="h-1 w-full bg-muted">
+              <div className="h-1 bg-foreground" style={{ width: `${pct}%` }} />
             </div>
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ol>
   );
 }

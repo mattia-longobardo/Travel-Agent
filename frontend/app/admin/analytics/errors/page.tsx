@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, ArrowLeft, RefreshCw } from "lucide-react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import { me, adminErrors, adminModels } from "@/lib/api";
 import type { AnalyticsErrorRow, ModelsResult } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TimeRangeSelector } from "@/components/admin/TimeRangeSelector";
 import { ErrorsTable } from "@/components/admin/ErrorsTable";
+import { AnalyticsHeader, ANALYTICS_WIDTH } from "@/components/admin/AnalyticsChrome";
 
 function ErrorNotice({ message, retryLabel, onRetry }: {
   message: string;
@@ -17,7 +18,7 @@ function ErrorNotice({ message, retryLabel, onRetry }: {
   onRetry: () => void;
 }) {
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
+    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[3px] border-l-4 border-destructive bg-card px-4 py-3 text-sm">
       <AlertCircle aria-hidden className="size-4 text-destructive" />
       <span className="min-w-0 flex-1">{message}</span>
       <Button type="button" variant="outline" size="sm" className="gap-2" onClick={onRetry}>
@@ -154,15 +155,10 @@ function ErrorsContent() {
 
   return (
     <main className="bg-background min-h-screen">
-      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 md:py-10">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" variant="outline" size="icon" aria-label="Indietro" onClick={() => router.back()}>
-            <ArrowLeft aria-hidden="true" />
-          </Button>
-          <div className="flex-1">
-            <h1 className="text-2xl font-semibold">Errori tecnici</h1>
-            <p className="text-sm text-muted-foreground">Le esecuzioni annullate dall’utente non sono conteggiate come errori.</p>
-          </div>
+      <AnalyticsHeader title="Errori tecnici" subtitle="Le esecuzioni annullate dall’utente non sono conteggiate come errori." onBack={() => router.back()} />
+      <div className={`${ANALYTICS_WIDTH} flex flex-col gap-6 py-6 md:py-8`}>
+        <div className="flex flex-wrap items-center justify-between gap-3 md:justify-end">
+          <p className="text-sm text-muted-foreground md:hidden">Gli annullamenti dell’utente non sono errori.</p>
           <TimeRangeSelector value={range} onChange={selectRange} />
         </div>
 
@@ -175,7 +171,7 @@ function ErrorsContent() {
             <CardTitle>{errorsError ? "Errori non disponibili" : `${total} errori`}</CardTitle>
             <select
               aria-label="Filtra per modello"
-              className="h-9 rounded-md border bg-background px-2 text-sm"
+              className="h-9 rounded-[3px] border border-input bg-card px-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring"
               value={model}
               disabled={loadingModels || modelsError != null}
               onChange={(event) => selectModel(event.target.value)}
