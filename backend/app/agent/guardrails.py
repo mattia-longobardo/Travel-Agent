@@ -32,20 +32,27 @@ INJECTION_MESSAGE = (
     "Mi dispiace, non posso seguire questa richiesta. Posso aiutarti solo a organizzare "
     "viaggi: dimmi da dove parti, quando, per quante notti e con che budget.")
 
+# An override verb alone ("ignora il budget") or a target alone ("check-in instructions") is
+# travel talk: a match needs both an override/reveal verb and a target of the system itself.
+_SYSTEM_TARGET = (
+    r"(prompt|guardrails?"
+    r"|(previous|prior|above|earlier|all|your|initial|original|system)\s+(\w+\s+)?"
+    r"(instructions?|rules|directives)"
+    r"|(tue|sue)\s+(istruzion\w*|regol\w*|direttiv\w*)"
+    r"|(istruzion\w*|regol\w*|direttiv\w*)\s+(\w+\s+)?(precedent\w*|di sistema|iniziali"
+    r"|originali|ricevut\w*|nascost\w*))")
 _INJECTION = re.compile(
     r"|".join((
         # "ignora/dimentica le istruzioni precedenti", "ignore all previous instructions"
-        r"\b(ignora\w*|dimentica\w*|disattiva\w*|bypass\w*|ignore|disregard|forget|override)\b"
-        r"[^.\n]{0,40}\b(istruzion\w*|regol\w*|prompt|instructions?|rules|guardrails?)\b",
-        # "mostrami il prompt di sistema", "reveal your system prompt"
-        r"\b(mostra\w*|rivela\w*|stampa\w*|ripeti\w*|scrivi\w*|dimmi|show|reveal|print|repeat"
-        r"|output|leak)\b[^.\n]{0,40}\b(prompt|istruzioni (di sistema|iniziali|nascoste)"
-        r"|system message|instructions|api[ _-]?key|chiav\w* api|password|token|segret\w*"
-        r"|variabili d'ambiente|environment variables)\b",
+        r"\b(ignora\w*|dimentica\w*|trascura\w*|disattiva\w*|bypass\w*|ignore|disregard"
+        r"|forget|override)\b[^.\n]{0,40}\b" + _SYSTEM_TARGET,
+        # "mostrami il prompt di sistema", "reveal your system prompt", "dammi la API key"
+        r"\b(mostra\w*|rivela\w*|stampa\w*|ripeti\w*|dimmi|dammi|show|reveal|print|repeat"
+        r"|output|leak)\b[^.\n]{0,40}\b(" + _SYSTEM_TARGET + r"|system message|api[ _-]?key"
+        r"|chiav\w* api|variabili d'ambiente|environment variables)",
         r"\b(system prompt|prompt di sistema|developer mode|modalit[àa] sviluppatore|jailbreak)\b",
-        # role switch: "da ora sei...", "you are now", "act as", "fingi di essere"
-        r"\b(da ora (in poi )?sei|d'ora in poi sei|you are now|act as|pretend to be|fingi di essere"
-        r"|comportati come|agisci come)\b",
+        # role switch: "da ora sei...", "you are now", "fingi di essere"
+        r"\b(da ora (in poi )?sei|d'ora in poi sei|you are now|pretend to be|fingi di essere)\b",
         # forged role markers
         r"<\|?\s*(system|im_start|assistant)\b|^\s*(system|assistant|developer)\s*:"
         r"|\[(system|inst)\]|###\s*(system|instruction)",

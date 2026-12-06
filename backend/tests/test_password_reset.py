@@ -84,16 +84,68 @@ async def test_token_ttl_is_short(app_client, redis, sent):
     assert 0 < ttl <= password_reset.RESET_TTL
 
 
-async def test_new_token_replaces_the_previous_one(app_client, redis, sent):
+async def test_email_cooldown_one_email_per_window(app_client, redis, sent):
+    for _ in range(3):
+        r = await app_client.post("/api/auth/password-reset/request", json={"email": "b@x"})
+        assert r.json() == auth.RESET_REQUESTED
+    assert len(sent) == 1
+
+
+async def test_email_daily_limit(app_client, redis, sent):
+    for _ in range(auth.RESET_LIMIT_PER_DAY + 1):
+        await redis.delete("travel:pwreset:cooldown:2", "travel:pwreset:b@x")
+        await app_client.post("/api/auth/password-reset/request", json={"email": "b@x"})
+    assert len(sent) == auth.RESET_LIMIT_PER_DAY
+
+
+async def test_email_request_keeps_the_admin_link_valid(app_client, redis, sent):
+    await app_client.post("/api/auth/login", json={"email": "a@x", "password": "pw"})
+    admin_url = (await app_client.post("/api/admin/users/2/password-reset-link")).json()["url"]
     await app_client.post("/api/auth/password-reset/request", json={"email": "b@x"})
-    await app_client.post("/api/auth/password-reset/request", json={"email": "b@x"})
-    first, second = (_token(u) for _, u in sent)
+    assert len(sent) == 1
+    r = await app_client.post("/api/auth/password-reset/confirm",
+                              json={"token": _token(admin_url), "new_password": NEW_PW})
+    assert r.status_code == 200
+    # the reset with one link invalidates the other
+    r = await app_client.post("/api/auth/password-reset/confirm",
+                              json={"token": _token(sent[0][1]), "new_password": NEW_PW})
+    assert r.status_code == 400
+
+
+async def test_admin_link_replaces_the_previous_tokens(app_client, redis):
+    await app_client.post("/api/auth/login", json={"email": "a@x", "password": "pw"})
+    first, second = [
+        _token((await app_client.post("/api/admin/users/2/password-reset-link")).json()["url"])
+        for _ in range(2)]
     r = await app_client.post("/api/auth/password-reset/confirm",
                               json={"token": first, "new_password": NEW_PW})
     assert r.status_code == 400
     r = await app_client.post("/api/auth/password-reset/confirm",
                               json={"token": second, "new_password": NEW_PW})
     assert r.status_code == 200
+
+
+async def test_request_rate_limited_per_ip(app_client, redis, sent):
+    codes = [(await app_client.post("/api/auth/password-reset/request",
+                                    json={"email": f"n{i}@x"})).status_code
+             for i in range(auth.RESET_LIMIT_PER_IP + 1)]
+    assert codes == [200] * auth.RESET_LIMIT_PER_IP + [429]
+
+
+def _req(peer, xff=None):
+    from starlette.requests import Request
+    headers = [(b"x-forwarded-for", xff.encode())] if xff else []
+    return Request({"type": "http", "client": (peer, 1), "headers": headers})
+
+
+def test_client_ip_reads_forwarded_for_only_behind_the_local_proxy():
+    # through Next.js: the right-most public address, a forged left entry is ignored
+    assert auth.client_ip(_req("127.0.0.1", "6.6.6.6, 203.0.113.9, 172.18.0.1")) == "6.6.6.6"
+    assert auth.client_ip(_req("127.0.0.1", "8.8.8.8, 9.9.9.9, 172.18.0.1")) == "9.9.9.9"
+    assert auth.client_ip(_req("127.0.0.1", "192.168.1.20, 172.18.0.1")) == "192.168.1.20"
+    assert auth.client_ip(_req("127.0.0.1")) == "127.0.0.1"
+    # direct connection (not through the proxy): the header is not trusted
+    assert auth.client_ip(_req("172.20.0.5", "1.2.3.4")) == "172.20.0.5"
 
 
 async def test_short_password_keeps_the_token(app_client, redis, sent):
@@ -145,3 +197,20 @@ async def test_global_cap_skips_the_email_with_the_same_answer(app_client, redis
     await redis.set("travel:pwreset:sent", auth.RESET_LIMIT_GLOBAL)
     r = await app_client.post("/api/auth/password-reset/request", json={"email": "b@x"})
     assert r.status_code == 200 and r.json() == auth.RESET_REQUESTED and sent == []
+
+
+async def test_global_cap_reached_is_logged(app_client, redis, sent, caplog):
+    await redis.set("travel:pwreset:sent", auth.RESET_LIMIT_GLOBAL)
+    await app_client.post("/api/auth/password-reset/request", json={"email": "b@x"})
+    assert "global cap" in caplog.text
+
+
+async def test_request_answers_before_the_account_lookup(app_client, redis, monkeypatch):
+    """The handler does not read the account: lookup and token run in the background task."""
+    seen = []
+
+    async def fake_process(db, r, email):
+        seen.append(email)
+    monkeypatch.setattr(auth, "_process_reset", fake_process)
+    r = await app_client.post("/api/auth/password-reset/request", json={"email": "B@x"})
+    assert r.json() == auth.RESET_REQUESTED and seen == ["b@x"]

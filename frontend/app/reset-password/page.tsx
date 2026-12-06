@@ -14,7 +14,13 @@ function subscribe(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
   return () => window.removeEventListener("hashchange", onChange);
 }
-const readToken = () => decodeURIComponent(window.location.hash.slice(1));
+const readToken = () => {
+  try {
+    return decodeURIComponent(window.location.hash.slice(1));
+  } catch {
+    return ""; // malformed fragment (%-escape): treated as no token
+  }
+};
 const noTokenYet = () => null; // server render: the fragment is not known there
 
 function RequestForm() {

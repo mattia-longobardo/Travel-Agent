@@ -48,3 +48,9 @@ test("shows the server error for an expired or used link", async () => {
   fireEvent.click(screen.getByRole("button", { name: /salva/i }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/non valido o scaduto/);
 });
+
+test("a malformed link fragment falls back to the request form", async () => {
+  window.history.replaceState(null, "", "/reset-password#%E0%A4%A");
+  render(<ResetPasswordPage />);
+  expect(await screen.findByLabelText(/email/i)).toBeInTheDocument();
+});

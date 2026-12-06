@@ -19,6 +19,8 @@ export function UsersToolbar({ filters, groups, pageSize, onFilters, onPageSize 
   }, [filters]);
   useEffect(() => {
     if (t.current) clearTimeout(t.current);
+    // Unchanged search (e.g. on mount): no reload, which would also clear the selection.
+    if (q === (filtersRef.current.q ?? "")) return;
     t.current = setTimeout(() => onFilters({ ...filtersRef.current, q: q || undefined }), 300);
     return () => { if (t.current) clearTimeout(t.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps

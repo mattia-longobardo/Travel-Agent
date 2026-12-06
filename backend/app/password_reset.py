@@ -1,8 +1,8 @@
 """Password reset tokens and the reset e-mail.
 
 A token is shown once (e-mail or admin link) and Redis keeps only its SHA-256, so a Redis dump
-cannot be replayed. GETDEL makes it single use; a new token for the same user replaces the
-previous one. No database table: the token lives only as long as its TTL.
+cannot be replayed. GETDEL makes it single use; a reset with any token of a user invalidates
+the others. No database table: the token lives only as long as its TTL.
 """
 import asyncio
 import hashlib
@@ -19,32 +19,41 @@ log = logging.getLogger(__name__)
 RESET_TTL = 3600  # seconds
 MIN_PASSWORD_LEN = 12
 _KEY = "pwreset:{}"  # sha256(token) -> user_id
-_USER_KEY = "pwreset_user:{}"  # user_id -> sha256 of the current token
+_USER_KEY = "pwreset_user:{}"  # user_id -> set of sha256 of the valid tokens
 
 
 def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-async def issue_token(redis, user_id: int) -> str:
+async def _drop_user_tokens(redis, user_id: int) -> None:
+    for old in await redis.smembers(_USER_KEY.format(user_id)):
+        await redis.delete(_KEY.format(old))
+    await redis.delete(_USER_KEY.format(user_id))
+
+
+async def issue_token(redis, user_id: int, replace: bool = True) -> str:
+    """A new token. ``replace`` (admin link) invalidates the user's other tokens; an e-mail
+    token is added next to them, so a request by a third party cannot kill the admin link."""
+    if replace:
+        await _drop_user_tokens(redis, user_id)
     token = secrets.token_urlsafe(32)
     digest = _digest(token)
-    old = await redis.get(_USER_KEY.format(user_id))
-    if old:
-        await redis.delete(_KEY.format(old))
     await redis.set(_KEY.format(digest), user_id, ex=RESET_TTL)
-    await redis.set(_USER_KEY.format(user_id), digest, ex=RESET_TTL)
+    await redis.sadd(_USER_KEY.format(user_id), digest)
+    await redis.expire(_USER_KEY.format(user_id), RESET_TTL)
     return token
 
 
 async def consume_token(redis, token: str) -> int | None:
-    """The user id of a valid token, which is deleted; None when unknown, expired or used."""
+    """The user id of a valid token; that token and every other token of the user are
+    deleted. None when unknown, expired or used."""
     if not token:
         return None
     val = await redis.getdel(_KEY.format(_digest(token)))
     if val is None:
         return None
-    await redis.delete(_USER_KEY.format(int(val)))
+    await _drop_user_tokens(redis, int(val))
     return int(val)
 
 

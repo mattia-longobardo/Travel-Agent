@@ -29,3 +29,11 @@ test("debounced search uses the latest filters, not a stale closure", async () =
   await waitFor(() => expect(onFilters).toHaveBeenCalledWith(
     expect.objectContaining({ status: "active", q: "bob" })), { timeout: 1000 });
 });
+
+test("no search change, no onFilters (the page would clear the selection)", async () => {
+  const onFilters = vi.fn();
+  render(<UsersToolbar filters={{}} groups={[]} pageSize={50}
+    onFilters={onFilters} onPageSize={() => {}} />);
+  await new Promise((r) => setTimeout(r, 400));
+  expect(onFilters).not.toHaveBeenCalled();
+});
