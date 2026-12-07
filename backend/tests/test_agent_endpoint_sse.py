@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import pytest
 from app.deps import get_graph
 
@@ -401,3 +402,28 @@ async def test_graph_input_resumes_the_waiting_question_or_starts_a_new_turn():
     assert fresh["last_message"] == "900 a persona" and fresh["chat_id"] == 7
     assert fresh["prefill"] == {"search_mode": "hotel_only", "budget_per_person": 900}
     assert "messages" not in fresh  # the history stays in the database
+
+
+@pytest.mark.asyncio
+async def test_chat_deleted_during_run_ends_cleanly(app_client, monkeypatch, caplog):
+    """DELETE /chats/{id} while the run still writes: the UPDATE on chats matches 0 rows.
+    The run must end cleanly (stream closed, no exception logged)."""
+    from sqlalchemy.orm.exc import StaleDataError
+
+    class DeletedChatDB(_CapturingDB):
+        async def flush(self):
+            raise StaleDataError("UPDATE statement on table 'chats' expected to update 1 row(s); 0 were matched.")
+
+    app = app_client._transport.app
+    app.dependency_overrides[get_graph] = lambda: _IdleGraph()
+    monkeypatch.setattr("app.routers.agent.run_graph_events", fake_events)
+    monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: DeletedChatDB(_FakeChat()))
+    await app_client.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
+    cid = (await app_client.post("/api/chats", json={"title": "x"})).json()["id"]
+    with caplog.at_level("INFO", logger="app.routers.agent"):
+        # Before the fix the run died before closing the stream: the request hung.
+        resp = await asyncio.wait_for(
+            app_client.post(f"/api/chats/{cid}/messages", json={"content": "Canarie"}), 10)
+    assert resp.status_code == 200 and '"type": "done"' in resp.text
+    assert "chat deleted during the run" in caplog.text
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
