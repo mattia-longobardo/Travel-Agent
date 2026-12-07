@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session, SessionLocal
 from app.deps import get_current_user, get_graph, get_openai, thread_id
@@ -268,34 +270,13 @@ async def post_message(chat_id: int, body: MessageIn,
                         node_path.append(agent)
             usage = telemetry.snapshot()
             telemetry.reset(tok)
-            async with SessionLocal() as db2:
-                chat = await db2.get(Chat, chat_id)
-                if chat is not None and not superseded:
-                    params = {**(chat.params_json or {}), "run_active": False}
-                    if brief is not None:
-                        params = {**params, **brief, "pending_question": question}
-                    elif stopped:
-                        params = {**params, "pending_question": None}
-                    chat.params_json = params
-                msg_id = None
-                if final_message or ranked:
-                    m = Message(chat_id=chat_id, role="assistant", content=final_message,
-                                tool_calls_json={"events": events, "ranked": ranked})
-                    db2.add(m); await db2.flush(); msg_id = m.id
-                try:
-                    db2.add(RunTelemetry(
-                        chat_id=chat_id, user_id=user_id, message_id=msg_id,
-                        node_path=node_path,
-                        prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"],
-                        total_tokens=usage["total_tokens"], latency_ms=latency_ms,
-                        model=model_name, usage_by_model=usage["by_model"],
-                        cached_tokens=usage["cached_tokens"], spans=usage["spans"],
-                        search_cache_hits=usage["search_cache_hits"],
-                        search_cache_misses=usage["search_cache_misses"],
-                        cost_usd=run_cost_usd(usage["by_model"]), ok=(err is None), error=err))
-                except Exception:
-                    pass
-                await db2.commit()
+            try:
+                await _persist_run(chat_id, user_id, model_name, superseded, stopped, brief,
+                                   question, final_message, ranked, events, node_path, usage,
+                                   latency_ms, err)
+            except (StaleDataError, IntegrityError):
+                # The chat was deleted while the run was still writing: nothing to keep.
+                log.info("run %s: chat deleted during the run, result discarded", chat_id)
             if title_task is not None:
                 try:
                     await title_task
@@ -325,6 +306,39 @@ async def post_message(chat_id: int, body: MessageIn,
                 break
 
     return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+async def _persist_run(chat_id, user_id, model_name, superseded, stopped, brief, question,
+                       final_message, ranked, events, node_path, usage, latency_ms, err):
+    """Store the run outcome: chat params, assistant message and telemetry."""
+    async with SessionLocal() as db2:
+        chat = await db2.get(Chat, chat_id)
+        if chat is not None and not superseded:
+            params = {**(chat.params_json or {}), "run_active": False}
+            if brief is not None:
+                params = {**params, **brief, "pending_question": question}
+            elif stopped:
+                params = {**params, "pending_question": None}
+            chat.params_json = params
+        msg_id = None
+        if final_message or ranked:
+            m = Message(chat_id=chat_id, role="assistant", content=final_message,
+                        tool_calls_json={"events": events, "ranked": ranked})
+            db2.add(m); await db2.flush(); msg_id = m.id
+        try:
+            db2.add(RunTelemetry(
+                chat_id=chat_id, user_id=user_id, message_id=msg_id,
+                node_path=node_path,
+                prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"],
+                total_tokens=usage["total_tokens"], latency_ms=latency_ms,
+                model=model_name, usage_by_model=usage["by_model"],
+                cached_tokens=usage["cached_tokens"], spans=usage["spans"],
+                search_cache_hits=usage["search_cache_hits"],
+                search_cache_misses=usage["search_cache_misses"],
+                cost_usd=run_cost_usd(usage["by_model"]), ok=(err is None), error=err))
+        except Exception:
+            pass
+        await db2.commit()
 
 
 @router.post("/{chat_id}/stop")

@@ -62,7 +62,7 @@ test("sends the explicit screen mode and accommodation selector", async () => {
   const send = vi.fn().mockResolvedValue(undefined);
   vi.spyOn(uc, "useChat").mockReturnValue({ ...base, send } as unknown as ReturnType<typeof uc.useChat>);
   render(<Page />);
-  await waitFor(() => expect(screen.getByRole("heading", { name: "Chat" })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Chat" })).toBeInTheDocument());
   fireEvent.click(screen.getByRole("tab", { name: /solo hotel/i }));
   fireEvent.click(screen.getByRole("radio", { name: /^case/i }));
   fireEvent.click(screen.getByRole("button", { name: /soggiorno al mare/i }));
@@ -174,7 +174,7 @@ test("moving the active chat to trash closes it", async () => {
   vi.mocked(api.setChatStatus).mockResolvedValue({} as never);
   render(<Page />);
   // The active chat title is shown in the header.
-  await waitFor(() => expect(screen.getByRole("heading", { name: "Chat" })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Chat" })).toBeInTheDocument());
   // Open the header menu and move the active chat to trash.
   fireEvent.click(screen.getByRole("button", { name: "Menu" }));
   fireEvent.click(screen.getByText("Sposta nel cestino"));
