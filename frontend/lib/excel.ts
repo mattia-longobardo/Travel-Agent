@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import type { PackageCardData } from "@/lib/types";
 
 export const XLSX_HEADERS = [
@@ -28,7 +27,7 @@ function locationKey(p: PackageCardData): string {
   return p.dest_iata ?? locationOf(p);
 }
 
-function rowFor(p: PackageCardData): Record<string, string | number> {
+function rowFor(p: PackageCardData): Record<(typeof XLSX_HEADERS)[number], string | number> {
   return {
     Destinazione: p.destination ?? "",
     Partenza: p.departure_iata ?? "",
@@ -50,22 +49,27 @@ function rowFor(p: PackageCardData): Record<string, string | number> {
 }
 
 /**
+ * Header row + one row per card. When the rows span more than one distinct location, a
+ * "Località" column comes first so the workbook stays self-explanatory.
+ */
+export function packagesSheet(rows: PackageCardData[]): (string | number)[][] {
+  const multiLocation = new Set(rows.map(locationKey)).size > 1;
+  const header = multiLocation ? ["Località", ...XLSX_HEADERS] : [...XLSX_HEADERS];
+  const data = rows.map((p) => {
+    const row = rowFor(p);
+    const cells = XLSX_HEADERS.map((h) => row[h]);
+    return multiLocation ? [locationOf(p), ...cells] : cells;
+  });
+  return [header, ...data];
+}
+
+/**
  * Build and download an .xlsx workbook from the current results array.
  * Client-side only (Contract C3): no backend endpoint involved.
  */
-export function exportPackagesXlsx(title: string, rows: PackageCardData[]): void {
-  // When the rows span more than one distinct location, surface a "Località" column so the
-  // workbook stays self-explanatory. With a single location the export is byte-for-byte as before.
-  const multiLocation = new Set(rows.map(locationKey)).size > 1;
-
-  const header = multiLocation ? ["Località", ...XLSX_HEADERS] : [...XLSX_HEADERS];
-  const data = rows.map((p) =>
-    multiLocation ? { "Località": locationOf(p), ...rowFor(p) } : rowFor(p),
-  );
-
-  const sheet = XLSX.utils.json_to_sheet(data, { header });
-  const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, sheet, "Pacchetti");
+export async function exportPackagesXlsx(title: string, rows: PackageCardData[]): Promise<void> {
+  // Loaded on demand: the writer is only needed when the user exports.
+  const { default: writeExcelFile } = await import("write-excel-file/browser");
   const safe = (title || "viaggio").replace(/[\\/:*?"<>|]+/g, "_");
-  XLSX.writeFile(book, `${safe}.xlsx`);
+  await writeExcelFile(packagesSheet(rows), { sheet: "Pacchetti" }).toFile(`${safe}.xlsx`);
 }

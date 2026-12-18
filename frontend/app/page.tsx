@@ -518,7 +518,7 @@ export default function Page() {
                 resultBatches={resultBatches}
                 selectedResultBatchId={selectedResultBatchId}
                 onSelectResultBatch={selectResultBatch}
-                onExport={() => exportPackagesXlsx(activeChat?.title ?? "viaggio", packages)}
+                onExport={() => void exportPackagesXlsx(activeChat?.title ?? "viaggio", packages)}
               />
             )}
             {question && (
