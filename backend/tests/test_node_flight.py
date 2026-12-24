@@ -1,4 +1,5 @@
 import json, pytest
+from pathlib import Path
 from app.agent.providers import ProviderRegistry
 from app.agent.nodes.flight import flight_node
 from app.agent.providers.lastminute import normalize_flights
@@ -51,6 +52,30 @@ def test_normalize_flights_keeps_deeplink():
                                    "outbound": "MXP→TFS", "deeplink": "https://www.lastminute.ie/msr/route/x"}]})
     res = normalize_flights(raw, adults=2)
     assert res[0]["deeplink"] == "https://www.lastminute.ie/msr/route/x"
+
+
+def test_normalize_flights_current_live_schema():
+    # Live search_flights MXP -> BCN, 2 adults (2026-12-25): total_price (party total),
+    # airlines, legs, website_link.
+    raw = (Path(__file__).parent / "fixtures/mcp/lastminute/search_flights.json").read_text()
+    res = normalize_flights(raw, adults=2, departure_iata="MXP")
+    assert len(res) == len(json.loads(raw)["flights"]) > 0
+    first = res[0]
+    assert first["price_per_person"] == 43.98  # 87.96 / 2
+    assert first["airline"] == "FR / VY"
+    assert first["summary"] == "MXP 22:45 → BCN 00:20+1 | BCN 12:40 → MXP 14:20"
+    assert first["deeplink"].startswith("https://www.it.lastminute.com/")
+    assert first["departure_iata"] == "MXP"
+
+
+def test_normalize_flights_current_schema_total_divided_by_adults_and_unsafe_link_dropped():
+    raw = json.dumps({"currency": "EUR", "flights": [
+        {"total_price": 1373.62, "airlines": ["EK", "QR"], "legs": [],
+         "website_link": "https://evil.example/lastminute.com"}]})
+    res = normalize_flights(raw, adults=2)
+    assert res[0]["price_per_person"] == 686.81
+    assert res[0]["airline"] == "EK / QR"
+    assert res[0]["deeplink"] is None
 
 
 class FakeMcp:

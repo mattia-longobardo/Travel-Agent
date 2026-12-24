@@ -1665,6 +1665,17 @@
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false
+  },
+  "_meta": {
+   "securitySchemes": [
+    {
+     "type": "noauth"
+    },
+    {
+     "type": "oauth2",
+     "scopes": []
+    }
+   ]
   }
  }
 ]

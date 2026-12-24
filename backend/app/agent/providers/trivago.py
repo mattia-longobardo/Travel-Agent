@@ -86,9 +86,9 @@ class Trivago(Adapter):
     capabilities = frozenset({"search_stays"})
     tools = frozenset({SEARCH, "trivago-accommodation-radius-search",
                        "trivago-destination-price-trends"})
-    # manifest_hash() of the tools/list approved by the Security Gatekeeper (2026-12-06; raw
-    # response sha256 d25d9d439ba90ff5…, verified identical when this pin was computed).
-    manifest_sha256 = "facce8fffe98e9757050dc5faca536cb84bfc7a31d10c8f2fd71c97c2ab8b59b"
+    # manifest_hash() of the tools/list approved by the Security Gatekeeper (PERS-1019,
+    # 2026-12-25: only _meta.securitySchemes added to trivago-destination-price-trends).
+    manifest_sha256 = "6c2f9466d0a9c246915306fb6a7d41231d7a1f61724ae629cef9e8e10981425e"
     structured = True
 
     def server(self, settings) -> dict | None:

@@ -16,7 +16,8 @@ from app.agent.currency import EUR, is_eur_offer
 from app.agent.identity import extract_destination_code, extract_hotel_id, extract_search_id
 from app.agent.media import first_image
 from app.agent.price import parse_price
-from app.agent.providers.base import Adapter, SearchQuery
+from app.agent.providers.base import Adapter, SearchQuery, safe_link
+from app.agent.providers.flights_common import join_legs, leg_text
 
 NAME = "lastminute"
 SEARCH_FLIGHTS = "search_flights"
@@ -39,6 +40,8 @@ def _parse_flights(raw: str) -> tuple[object, list[dict]]:
     return data, (data if isinstance(data, list) else [])
 
 def _total(item: dict) -> float | None:
+    if item.get("total_price") is not None:  # current schema: EUR, total for the party
+        return parse_price(item["total_price"])
     if item.get("price_amount") is not None:
         v = parse_price(item["price_amount"])
         return round(v / 100, 2) if v is not None else None
@@ -64,12 +67,21 @@ def normalize_flights(raw: str, adults: int = 1, departure_iata: str | None = No
         summary = it.get("summary") or it.get("outbound") or ""
         if it.get("return"):
             summary = f"{summary} | {it['return']}".strip(" |")
+        legs = [leg for leg in it.get("legs") or [] if isinstance(leg, dict)]
+        if not summary and legs:  # current schema: structured legs
+            summary = join_legs(*(leg_text(leg.get("from"), leg.get("to"), leg.get("departure"),
+                                           leg.get("arrival")) for leg in legs))
+        airlines = it.get("airlines")
+        airline = it.get("airline") or it.get("carrier") or (
+            " / ".join(a for a in airlines if isinstance(a, str)) or None
+            if isinstance(airlines, list) else None)
         out.append({"price_per_person": pp,
                     "currency": EUR,
-                    "airline": it.get("airline") or it.get("carrier"),
+                    "airline": airline,
                     "summary": summary,
                     "departure_iata": departure_iata,
-                    "deeplink": it.get("deeplink"),
+                    "deeplink": it.get("deeplink") or safe_link(it.get("website_link"),
+                                                                ("lastminute.com",)),
                     "pricing_id": it.get("pricing_id") or it.get("carrier_id")})
     return [f for f in out if f["price_per_person"] is not None]
 
