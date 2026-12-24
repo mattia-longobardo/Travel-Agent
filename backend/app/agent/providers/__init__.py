@@ -5,8 +5,10 @@ one adapter in ADAPTERS.
 Policies, per provider and shared by every node of the process:
 - concurrency: at most ``Adapter.concurrency`` calls in flight to one provider;
 - retry with exponential backoff, only on transient errors (timeout, connection, 5xx);
-- circuit breaker: after BREAKER_THRESHOLD consecutive failed calls the provider is skipped
-  for BREAKER_COOLDOWN seconds, then one trial call decides;
+- circuit breaker: after BREAKER_THRESHOLD consecutive transient failures the provider is
+  skipped for BREAKER_COOLDOWN seconds, then one trial call decides. Contract errors (a tool
+  removed upstream: UnknownTool, a tool error, a disabled manifest) do not count: they say
+  nothing about the provider's other tools;
 - deadline: one provider's search for one query ends after PROVIDER_DEADLINE seconds.
 
 Each provider is isolated: a provider that raises, times out or whose calls fail adds no
@@ -167,8 +169,12 @@ class ProviderRegistry:
                     raw = await cached_call(self.mcp, f"{adapter.name}__{tool}", args,
                                             self._sem(adapter))
                 except Exception as exc:
+                    if not _transient(exc):
+                        # Contract error (UnknownTool, McpToolError, ...): this tool only.
+                        outcome.fail(exc)
+                        return "[]"
                     breaker.record(False)
-                    if attempt < RETRIES and _transient(exc):
+                    if attempt < RETRIES:
                         await asyncio.sleep(BACKOFF * 2 ** attempt)
                         continue
                     outcome.fail(exc)

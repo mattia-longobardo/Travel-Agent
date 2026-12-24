@@ -133,8 +133,28 @@ async def test_hotel_node_per_destination_uses_eur_lang():
     assert out["hotels"]["TFS"][0]["price_per_person"] == 300.0
     assert mcp.calls[0][1]["lang"] == "it" and mcp.calls[0][1]["destination"] == "TFS"
     assert mcp.calls[0][1]["adults"] == "2"  # hotel tool requires adults as a string
-    assert [call[1]["accommodation_type"] for call in mcp.calls] == ["1,2", "3,6,7,9,14"]
-    assert {item["accommodation_kind"] for item in out["hotels"]["TFS"]} == {"hotel", "home"}
+    # min 4 stars: homes have no stars, so only hotels are searched, filtered by the server.
+    assert [call[1]["accommodation_type"] for call in mcp.calls] == ["1,2"]
+    assert mcp.calls[0][1]["hotel_stars"] == "4,5" and mcp.calls[0][1]["max_results"] == 20
+    assert {item["accommodation_kind"] for item in out["hotels"]["TFS"]} == {"hotel"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("min_stars", "accommodation_type", "kinds"), [
+    (None, "both", ["1,2", "3,6,7,9,14"]),
+    (3, "both", ["1,2", "3,6,7,9,14"]),
+    (4, "both", ["1,2"]),
+    (5, None, ["1,2"]),
+    (4, "home", ["3,6,7,9,14"]),  # the user asked only for homes: keep them
+])
+async def test_min_stars_from_4_excludes_homes(min_stars, accommodation_type, kinds):
+    mcp = FakeMcp(json.dumps({"products_summary": [
+        {"internal_id_hotel": 1, "name": "Casa", "stars": None, "rating": 0, "price_total": 900}]}))
+    state = {"date_from": "2027-02-08", "date_to": "2027-02-15", "adults": 1,
+             "min_stars": min_stars, "accommodation_type": accommodation_type,
+             "destinations": [{"iata": "MLE", "name": "Maldive"}]}
+    await hotel_node(state, ProviderRegistry(mcp, only=("lastminute",)))
+    assert [call[1]["accommodation_type"] for call in mcp.calls] == kinds
 
 
 @pytest.mark.asyncio

@@ -46,7 +46,7 @@ class StubMcp:
     async def list_tools(self): return []
 
     async def call_tool(self, name, args):
-        if name.endswith("search_flight_and_hotel_package"):
+        if name.endswith("search_only_hotel"):
             return json.dumps({"products_summary": [
                 {"internal_id_hotel": 1, "name": "H", "stars": 4, "rating": 80, "price_total": 1400.0}]})
         return "[]"

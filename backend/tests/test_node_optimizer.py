@@ -341,3 +341,26 @@ async def test_optimizer_hotel_only_mode_without_no_flight_flag():
     assert len(ranked) == 1
     assert ranked[0]["kind"] == "hotel_only"
     assert ranked[0]["price_per_person"] == 250          # flight NOT added
+
+
+def _stays(*rows):
+    return [{"name": n, "stars": st, "rating": r, "price_per_person": p, "internal_id": i,
+             "hotel_internal_id": i, "date_from": "2027-02-08", "date_to": "2027-02-15"}
+            for i, (n, st, r, p) in enumerate(rows)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("budget,order", [
+    (None, ["Base", "Buono", "Resort", "Palazzo"]),           # no budget: cheapest first
+    (1200, ["Buono", "Base", "Resort", "Palazzo"]),            # best within 1200, then over
+    (3000, ["Palazzo", "Resort", "Buono", "Base"]),            # high budget: quality first
+])
+async def test_cards_within_the_budget_are_ranked_by_quality(budget, order):
+    state = {"search_mode": "hotel_only", "budget_per_person": budget, "adults": 1,
+             "destinations": [{"iata": "MLE", "name": "Maldive"}], "flights": {}, "packages": {},
+             "hotels": {"MLE": _stays(("Base", 4, 70, 900), ("Buono", 4, 92, 1100),
+                                      ("Resort", 5, 88, 2200), ("Palazzo", 5, 96, 2900))}}
+    ranked = (await optimizer_node(state))["ranked"]
+    assert [c["hotel_name"] for c in ranked] == order
+    assert next(c for c in ranked if c["badge"] == "cheapest")["hotel_name"] == "Base"
+    assert all(c["badge"] != "upgrade" or c["hotel_name"] == "Palazzo" for c in ranked)

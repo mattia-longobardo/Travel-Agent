@@ -1,6 +1,7 @@
-"""The lastminute adapter refactor changes no card: the search pipeline (flight, hotel, package,
-optimizer, presenter) on real recorded lastminute responses gives the cards that v0.2 code gave
-on the same fixtures (cards_v0.2.json), plus only the new provider labels."""
+"""Golden cards: the search pipeline (flight, hotel, package, optimizer, presenter) on real
+recorded lastminute responses gives the cards in cards.json, plus only the provider labels.
+cards.json is the v0.2 output, updated when lastminute's package search was removed and the
+cards within the budget were ranked by quality: change it only for an intended change."""
 import json
 from pathlib import Path
 
@@ -44,7 +45,7 @@ def no_cache():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("scenario", SCENARIOS)
 async def test_lastminute_cards_unchanged(scenario):
-    expected = json.loads((FX / "cards_v0.2.json").read_text())[scenario]
+    expected = json.loads((FX / "cards.json").read_text())[scenario]
     mcp = FixtureMcp()
     reg = ProviderRegistry(mcp, only=("lastminute",))
     state = {**BASE, **SCENARIOS[scenario]}

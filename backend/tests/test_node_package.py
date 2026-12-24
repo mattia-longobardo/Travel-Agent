@@ -135,51 +135,14 @@ def test_normalize_packages_preserves_search_job_accommodation_kind():
     assert normalize_packages(raw, accommodation_kind="home")[0]["accommodation_kind"] == "home"
 
 
-class FakeMcp:
-    def __init__(self, result): self.result = result; self.calls = []
-    async def call_tool(self, name, args): self.calls.append((name, args)); return self.result
-
-
 @pytest.mark.asyncio
-async def test_package_node_per_destination_uses_eur_lang():
-    real = json.dumps({"products_summary": [
-        {"internal_id_hotel": 1, "name": "Combo", "stars": 4, "rating": 82, "price_total": 1200.0}]})
-    mcp = FakeMcp(real)
-    state = {"origin_iata": ["MXP"], "date_from": "2026-08-18", "date_to": "2026-08-25",
-             "adults": 2, "min_stars": 4, "destinations": [{"iata": "LPA"}]}
+async def test_lastminute_has_no_package_search():
+    """lastminute removed search_flight_and_hotel_package (UnknownTool): never call it."""
+    class Mcp:
+        calls = []
+        async def call_tool(self, name, args): self.calls.append(name); return "[]"
+    mcp = Mcp()
+    state = {"origin_iata": ["MXP"], "date_from": "2027-02-08", "date_to": "2027-02-15",
+             "adults": 1, "destinations": [{"iata": "MLE", "name": "Maldive"}]}
     out = await package_node(state, ProviderRegistry(mcp, only=("lastminute",)))
-    assert out["packages"]["LPA"][0]["price_per_person"] == 600.0
-    assert mcp.calls[0][1]["lang"] == "it" and mcp.calls[0][1]["destination"] == "LPA"
-    assert mcp.calls[0][1]["adults"] == "2"  # package tool requires adults as a string
-    assert [c[1]["accommodation_type"] for c in mcp.calls] == ["1,2", "3,6,7,9,14"]
-    assert {p["accommodation_kind"] for p in out["packages"]["LPA"]} == {"hotel", "home"}
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(("requested", "mcp_filter"), [
-    ("hotel", "1,2"),
-    ("home", "3,6,7,9,14"),
-])
-async def test_package_node_applies_requested_accommodation_filter(requested, mcp_filter):
-    raw = json.dumps({"products_summary": [
-        {"internal_id_hotel": 7, "name": "Stay", "price_total": 900},
-    ]})
-    mcp = FakeMcp(raw)
-    state = {"origin_iata": ["MXP"], "date_from": "2026-08-18", "date_to": "2026-08-25",
-             "adults": 2, "accommodation_type": requested,
-             "destinations": [{"iata": "LPA"}]}
-    out = await package_node(state, ProviderRegistry(mcp, only=("lastminute",)))
-    assert len(mcp.calls) == 1
-    assert mcp.calls[0][1]["accommodation_type"] == mcp_filter
-    assert out["packages"]["LPA"][0]["accommodation_kind"] == requested
-
-
-@pytest.mark.asyncio
-async def test_package_node_skips_generic_city_packages_when_area_is_requested():
-    mcp = FakeMcp("must not be called")
-    state = {"origin_iata": ["MXP"], "date_from": "2026-08-18", "date_to": "2026-08-25",
-             "adults": 2, "accommodation_type": "both", "accommodation_area": "Trastevere",
-             "destinations": [{"iata": "ROM", "name": "Roma"}]}
-    out = await package_node(state, ProviderRegistry(mcp, only=("lastminute",)))
-    assert mcp.calls == []
-    assert out["packages"] == {"ROM": []}
+    assert mcp.calls == [] and out["packages"] == {"MLE": []}

@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from app.agent import providers as registry_mod
-from app.agent.mcp_manager import McpToolError
+from app.agent.mcp_manager import McpToolError, UnknownTool
 from app.agent.nodes.flight import flight_node
 from app.agent.nodes.presenter import presenter_node
 from app.agent.providers import ProviderRegistry
@@ -76,7 +76,8 @@ async def test_a_permanent_error_is_not_retried_and_is_reported():
 @pytest.mark.asyncio
 async def test_the_circuit_opens_after_repeated_failures(monkeypatch):
     monkeypatch.setattr(registry_mod, "BREAKER_THRESHOLD", 2)
-    mcp = Mcp(fail=100, error=McpToolError("flaky__search-flight: invalid argument"))
+    monkeypatch.setattr(registry_mod, "RETRIES", 0)
+    mcp = Mcp(fail=100)
     reg = ProviderRegistry(mcp, adapters=(Flaky(),), only=("flaky",))
     for _ in range(2):
         await reg.search("search_flights", [QUERY])
@@ -87,6 +88,23 @@ async def test_the_circuit_opens_after_repeated_failures(monkeypatch):
     mcp.fail = 0
     [[offers]], failures = await reg.search("search_flights", [QUERY])
     assert len(offers) == 5 and failures == []  # the trial call closed the circuit
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [UnknownTool("flaky__search-flight"),
+                                   McpToolError("flaky__search-flight: invalid argument")])
+async def test_contract_errors_do_not_open_the_circuit(monkeypatch, error):
+    """A tool removed upstream (lastminute's package search) must not switch off the
+    provider's other tools: contract errors are reported but never counted by the breaker."""
+    monkeypatch.setattr(registry_mod, "BREAKER_THRESHOLD", 2)
+    mcp = Mcp(fail=5, error=error)
+    reg = ProviderRegistry(mcp, adapters=(Flaky(),), only=("flaky",))
+    for _ in range(5):
+        _, failures = await reg.search("search_flights", [QUERY])
+        assert failures[0]["kind"] == "error"
+    assert mcp.calls["flaky"] == 5 and reg.breaker("flaky").opened_at is None
+    [[offers]], failures = await reg.search("search_flights", [QUERY])
+    assert len(offers) == 5 and failures == []
 
 
 @pytest.mark.asyncio

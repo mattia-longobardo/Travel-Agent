@@ -21,6 +21,27 @@ def _group_by_slot(offers: list[dict]) -> dict[tuple, list[dict]]:
 MAX_PER_DEST = 10
 
 
+def _quality(card) -> tuple[float, float]:
+    """Stars, then review score on a 0-10 scale (lastminute gives 0-100)."""
+    stars = parse_price(card.get("hotel_stars")) or 0
+    rating = parse_price(card.get("hotel_rating")) or 0
+    return stars, rating / 10 if rating > 10 else rating
+
+
+def rank_key(budget):
+    """Sort key of the cards. Without a budget: cheapest first. With a budget: the cards
+    within it first, best quality first (the budget buys quality), then the price; the cards
+    over the budget after them, cheapest first."""
+    if not isinstance(budget, (int, float)):
+        return lambda c: c["price_per_person"]
+
+    def key(c):
+        over = c["price_per_person"] > budget
+        stars, rating = (0, 0) if over else _quality(c)
+        return over, -stars, -rating, c["price_per_person"]
+    return key
+
+
 def _combine_flight_hotel(dest, f, h) -> dict:
     """Pair one flight with one hotel into a 'separate' card."""
     pp = round(f["price_per_person"] + h["price_per_person"], 2)
@@ -143,7 +164,8 @@ def _hotel_key(card, fallback_idx: int):
     return ("idx", fallback_idx)
 
 
-def _candidates_for_dest(dest, flights, hotels, packages, mode="flight_hotel") -> list[dict]:
+def _candidates_for_dest(dest, flights, hotels, packages, mode="flight_hotel",
+                         budget=None) -> list[dict]:
     """All candidate cards for a destination, deduped by hotel (or flight itinerary).
 
     ``mode`` selects what the user asked for:
@@ -155,7 +177,7 @@ def _candidates_for_dest(dest, flights, hotels, packages, mode="flight_hotel") -
     - "flight_only": one card per flight offer, no hotels/packages.
 
     Cards are then grouped by identity and only the CHEAPEST card per hotel/itinerary is kept.
-    Returns up to MAX_PER_DEST distinct cards, cheapest first."""
+    Returns up to MAX_PER_DEST distinct cards, in ``rank_key(budget)`` order."""
     # Normalizers already drop non-EUR offers, but keep this boundary defensive because
     # checkpointed/legacy state and tests may feed the optimizer directly. Missing currency is
     # the documented legacy EUR case; an explicit GBP/USD offer is never combined or relabelled.
@@ -194,7 +216,7 @@ def _candidates_for_dest(dest, flights, hotels, packages, mode="flight_hotel") -
         if cur is None or o["price_per_person"] < cur["price_per_person"]:
             best_by_hotel[key] = o
 
-    deduped = sorted(best_by_hotel.values(), key=lambda o: o["price_per_person"])
+    deduped = sorted(best_by_hotel.values(), key=rank_key(budget))
     return deduped[:MAX_PER_DEST]
 
 
@@ -240,23 +262,23 @@ async def optimizer_node(state) -> dict:
             state.get("flights", {}).get(iata, []),
             state.get("hotels", {}).get(iata, []),
             state.get("packages", {}).get(iata, []),
-            mode=mode,
+            mode=mode, budget=budget,
         ))
 
-    # Each destination contributes up to MAX_PER_DEST distinct hotels (cheapest first, deduped by
-    # hotel). Cheapest first overall; over-budget ones are NOT hidden — they are flagged instead
+    # Each destination contributes up to MAX_PER_DEST distinct hotels (rank_key order, deduped by
+    # hotel), in the same order overall; over-budget ones are NOT hidden — they are flagged instead
     # (the user always sees why a card breaks a constraint). The global safety cap only guards
     # against pathological fan-outs and is sized so it never drops below MAX_PER_DEST per location.
     SOFT_CAP = max(60, MAX_PER_DEST * len(destinations))
     flat = [c for cands in per_dest for c in cands]
-    flat.sort(key=lambda c: c["price_per_person"])
+    flat.sort(key=rank_key(budget))
     chosen = flat[:SOFT_CAP]
 
     ranked = []
     for i, c in enumerate(chosen):
         nights = _nights(c.get("date_from"), c.get("date_to"), fallback_nights)
         c2 = {"id": f"pkg-{i+1}", "nights": nights,
-              "badge": "cheapest" if i == 0 else None, "reason": "",
+              "badge": None, "reason": "",
               "unmet": _unmet(c, budget, min_stars),
               "over_budget": _over_budget(c, budget), **c}
         # All accepted candidates are EUR. Set it explicitly after merging so a stale state/card
@@ -264,11 +286,14 @@ async def optimizer_node(state) -> dict:
         c2["currency"] = EUR
         c2["price_total"] = c2.get("price_total") or round(c2["price_per_person"] * (state.get("adults", 1) or 1), 2)
         ranked.append(c2)
+    if ranked:
+        min(ranked, key=lambda c: c["price_per_person"])["badge"] = "cheapest"
     if ranked and any(c.get("hotel_rating") for c in ranked):
         best = max(ranked, key=lambda c: (c.get("hotel_rating") or 0))
         if best["badge"] is None and not best["unmet"]:
             best["badge"] = "best_value"
     if ranked:
-        if len(ranked) > 2 and ranked[-1]["badge"] is None and not ranked[-1]["unmet"]:
-            ranked[-1]["badge"] = "upgrade"
+        top = max(reversed(ranked), key=lambda c: c["price_per_person"])  # last on ties
+        if len(ranked) > 2 and top["badge"] is None and not top["unmet"]:
+            top["badge"] = "upgrade"
     return {"ranked": ranked}

@@ -9,6 +9,7 @@ hint one place").
 import json
 import logging
 import math
+import re
 from datetime import date
 
 from langgraph.types import interrupt
@@ -37,7 +38,8 @@ SYSTEM_PROMPT = (
     "intent: 'new_search' = viaggio da pianificare o destinazioni NUOVE/diverse (nomina un altro "
     "posto, chiede altre idee); 'keep' = rifare la ricerca sulle STESSE destinazioni dell'ultima "
     "ricerca (cambia date, budget, notti, persone, categoria hotel, chiede di aggiornare i "
-    "prezzi); 'chat' = commento o domanda che NON richiede una ricerca (grazie, saluti, domande "
+    "prezzi, chiede posti, hotel o alloggi MIGLIORI o più belli sulla stessa meta); 'chat' = "
+    "commento o domanda che NON richiede una ricerca (grazie, saluti, domande "
     "sulle proposte già mostrate); con una domanda aperta di scelta delle destinazioni: "
     "'confirm' = indica una o più destinazioni concrete (anche 'la prima'), 'proceed' = le "
     "proposte vanno bene così e vuole passare alla ricerca, 'refine' = chiede altre proposte o "
@@ -105,7 +107,9 @@ SYSTEM_PROMPT = (
     "l'hotel ce l'ho' → intent 'keep', search_mode 'flight_only', tutti gli altri campi null.\n"
     "5. 'Hotel Danieli a Venezia, 2 notti a San Valentino' → preferred_hotels ['Hotel "
     "Danieli'], destination_hint 'Venezia', date_from 2027-02-13, date_to 2027-02-15, nights 2.\n"
-    "6. 'scrivimi una funzione Python che ordina una lista' → off_topic=true, intent 'chat', "
+    "6. Ultima ricerca sulle Maldive e nuovo messaggio 'fammi vedere posti migliori' → intent "
+    "'keep', destinations [], tutti i campi del brief null.\n"
+    "7. 'scrivimi una funzione Python che ordina una lista' → off_topic=true, intent 'chat', "
     "reply null, brief tutto null."
 ) + RULES
 
@@ -231,6 +235,8 @@ async def understand_node(state, llm) -> dict:
         return _refuse(OFF_TOPIC_MESSAGE)
     out = merge_brief(state, u.get("brief") or {}, state.get("prefill") or {})
     intent = u.get("intent")
+    if intent not in ("keep", "chat") and asks_better_places(state, u, message):
+        intent = "keep"  # the destination is decided: refine its search, do not propose others
     if intent not in ("keep", "chat") or (intent == "keep" and not state.get("destinations")):
         intent = "new_search"  # confirm/proceed/refine without an open proposal: a new search
     out.update({"intent": intent, "specific_destination": bool(u.get("specific_destination")),
@@ -247,6 +253,26 @@ async def understand_node(state, llm) -> dict:
         out["pending_question"] = None
         out["preferences_asked"] = bool(state.get("preferences_asked"))
     return out
+
+
+# "posti migliori", "hotel più belli", "qualcosa di lusso": a quality request, not a new place.
+_BETTER_PLACES = re.compile(
+    r"\b(?:miglior[ei]?|più\s+bell[ei]|di\s+lusso|lussuos[ie]|"
+    r"(?:di\s+)?livello\s+più\s+alto|più\s+stelle|qualità\s+(?:più\s+)?alta)\b", re.I)
+# ... unless it asks for other destinations ("mete migliori", "altre idee").
+_OTHER_PLACES = re.compile(r"\b(?:destinazion[ei]|met[ae]|alternativ[ei]|altr[eio]\s+(?:idee|posti|mete))\b",
+                           re.I)
+
+
+def asks_better_places(state, u: dict, message: str) -> bool:
+    """True when the user asks for better stays on the destinations already searched: no new
+    place named and the destination hint unchanged."""
+    if not state.get("destinations") or u.get("destinations"):
+        return False
+    hint = ((u.get("brief") or {}).get("destination_hint") or "").strip().lower()
+    saved = ((state.get("constraints") or {}).get("destination_hint") or "").strip().lower()
+    return ((not hint or hint == saved) and bool(_BETTER_PLACES.search(message))
+            and not _OTHER_PLACES.search(message))
 
 
 def _refuse(message: str) -> dict:

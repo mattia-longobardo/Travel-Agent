@@ -21,7 +21,6 @@ from app.agent.providers.base import Adapter, SearchQuery
 NAME = "lastminute"
 SEARCH_FLIGHTS = "search_flights"
 SEARCH_HOTELS = "search_only_hotel"
-SEARCH_PACKAGES = "search_flight_and_hotel_package"
 RESOLVE_DESTINATION = "resolve_destination_id"
 SELECT_HOTEL = "select_hotel_options"
 CREATE_CART = "create_cart"
@@ -76,10 +75,10 @@ def normalize_flights(raw: str, adults: int = 1, departure_iata: str | None = No
 
 # --- stays
 
-# A neighbourhood that is not a standalone lastminute destination requires a city search
-# followed by validation against the provider's property details. Keep the candidate pool wide
-# enough to find useful matches while bounding the extra detail calls and overall latency.
-AREA_MAX_RESULTS = 20
+# The tool returns 5 stays by default (max 20). Ask for the maximum so the optimizer can rank by
+# quality, and so an area search (city search + validation against the property details) has
+# enough candidates. AREA_DETAIL_LIMIT bounds the extra detail calls and the latency.
+MAX_RESULTS = 20
 AREA_DETAIL_LIMIT = 12
 
 def _parse_hotels(raw: str) -> tuple[object, list[dict]]:
@@ -183,6 +182,15 @@ def _property_detail_text(raw: str) -> str:
     if not isinstance(hotel, dict):
         return ""
     return " ".join(str(hotel.get(key) or "") for key in ("name", "address", "description"))
+
+def hotel_stars_filter(min_stars) -> str | None:
+    """The ``hotel_stars`` argument for a minimum category ("4" -> "4,5"), None for no filter."""
+    try:
+        low = int(min_stars or 0)
+    except (TypeError, ValueError):
+        return None
+    return ",".join(str(n) for n in range(low, 6)) if 1 <= low <= 5 else None
+
 
 def normalize_hotels(raw: str, adults: int = 1, min_stars: int | None = None,
                      preferred=None) -> list[dict]:
@@ -422,10 +430,12 @@ def _offer(o: dict) -> dict:
 
 class Lastminute(Adapter):
     name = NAME
-    capabilities = frozenset({"search_flights", "search_stays", "search_packages", "checkout"})
-    # Tools Travel-Agent calls. The other 6 lastminute tools (bags, alternative flights) are
-    # not indexed, so no code path reaches them.
-    tools = frozenset({SEARCH_FLIGHTS, SEARCH_HOTELS, SEARCH_PACKAGES, RESOLVE_DESTINATION,
+    # No search_packages: lastminute removed search_flight_and_hotel_package. The
+    # normalize_packages helpers stay for package cards already in checkpoints.
+    capabilities = frozenset({"search_flights", "search_stays", "checkout"})
+    # Tools Travel-Agent calls. The other lastminute tools are not indexed, so no code path
+    # reaches them.
+    tools = frozenset({SEARCH_FLIGHTS, SEARCH_HOTELS, RESOLVE_DESTINATION,
                        SELECT_HOTEL, CREATE_CART, CREATE_CHECKOUT_LINK})
 
     def server(self, settings) -> dict | None:
@@ -470,12 +480,15 @@ class Lastminute(Adapter):
         jobs = []  # (date_from, date_to, accommodation_kind, coroutine)
         for date_from, date_to in q.slots:
             for accommodation_kind in q.kinds:
-                # lastminute hotel/package tools require `adults` as a STRING (flights: int).
+                # lastminute hotel tools require `adults` as a STRING (flights: int).
                 args = {"destination": search_destination, "date_from": date_from,
                         "date_to": date_to or "", "adults": str(q.adults), "lang": "it",
-                        "accommodation_type": ACCOMMODATION_FILTERS[accommodation_kind]}
-                if area_filter_required:
-                    args["max_results"] = AREA_MAX_RESULTS
+                        "accommodation_type": ACCOMMODATION_FILTERS[accommodation_kind],
+                        "max_results": MAX_RESULTS}
+                if accommodation_kind == "hotel" and (stars := hotel_stars_filter(q.min_stars)):
+                    # Server-side filter: the 20 results are all at the requested category, and
+                    # a different filter is a different cache key.
+                    args["hotel_stars"] = stars
                 jobs.append((date_from, date_to, accommodation_kind, call(SEARCH_HOTELS, args)))
         raws = await asyncio.gather(*(j[-1] for j in jobs))
         out: list[dict] = []
@@ -509,28 +522,4 @@ class Lastminute(Adapter):
             for (offer, _), detail_raw in zip(detail_jobs, detail_raws):
                 if _matches_area(_property_detail_text(detail_raw), area, city_name):
                     out.append(offer)
-        return out
-
-    async def search_packages(self, call, q: SearchQuery) -> list[dict]:
-        # A package search can only be scoped by destination, not by a separately resolved stay
-        # area without also moving the flight destination. With an explicit area, skip generic
-        # city-wide packages and let the optimizer combine city flights with the area-specific
-        # stays.
-        if q.area:
-            return []
-        origin = q.origins[0]
-        jobs = []
-        for date_from, date_to in q.slots:
-            for accommodation_kind in q.kinds:
-                # lastminute hotel/package tools require `adults` as a STRING (flights: int).
-                jobs.append((date_from, date_to, accommodation_kind, call(SEARCH_PACKAGES, {
-                    "origin": origin, "destination": q.dest["iata"], "date_from": date_from,
-                    "date_to": date_to or "", "adults": str(q.adults), "lang": "it",
-                    "accommodation_type": ACCOMMODATION_FILTERS[accommodation_kind]})))
-        raws = await asyncio.gather(*(j[-1] for j in jobs))
-        out = []
-        for (date_from, date_to, accommodation_kind, _), raw in zip(jobs, raws):
-            for o in normalize_packages(raw, q.adults, accommodation_kind):
-                o["date_from"], o["date_to"] = date_from, date_to
-                out.append(_offer(o))
         return out

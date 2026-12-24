@@ -1,606 +1,1926 @@
 [
- {
-  "name": "search_flight_and_hotel_package",
-  "title": "Search Flight + Hotel Packages",
-  "description": "🛫🏨 Search for COMBINED flight AND hotel vacation packages.\n\nThis tool searches for all-inclusive vacation packages that include:\n- ✈️ Round-trip flights (outbound and return)\n- 🏨 Hotel accommodation for the entire stay\n- 💰 Package pricing (flight + hotel combined)\n\n⚠️ IMPORTANT:\n    This is for PACKAGE deals, NOT separate flight/hotel bookings.\n    Is important to use the correct language in the destination field and keep the original language used in the\n        request made in the user chat.\n\nExample use cases:\n- \"Find me flight and hotel packages from Rome to Madrid\"\n- \"I need a vacation package with flights and hotel from FCO to Barcelona\"\n- \"Search flight+hotel deals from Milan to Paris for 3 nights\"\n\n═══════════════════════════════════════════════════════════════════════════\nHARD CONSTRAINTS\n═══════════════════════════════════════════════════════════════════════════\n\n1. Dates:\n    - start_date MUST be today or later (YYYY-MM-DD)\n    - If user provides past date, ask for valid date BEFORE calling\n\n2. IATA Codes (CRITICAL):\n    - origin and destination MUST be 3-letter IATA codes, NOT city names\n    - NEVER pass city names like \"New York\", \"Geneva\", \"Milan\" - use IATA codes instead\n    - Both CITY codes and AIRPORT codes are accepted:\n        * City codes: NYC, GVA, ZRH, DUB, BRU, VIE, MIL, LON, PAR, BSL\n        * Airport codes: JFK, MXP, FCO, LHR (automatically converted to city codes)\n    - Examples: MXP or MIL for Milan, JFK or NYC for New York, FCO or ROM for Rome\n\nArgs:\n    origin: IATA code only - 3 letters. Use city code (MIL, NYC, LON) or airport code\n        (MXP, JFK, LHR). NEVER use city names like \"Milan\" or \"New York\".\n    destination: IATA code only - 3 letters. Use city code (BCN, PMI) or airport code.\n        NEVER use city names like \"Barcelona\" or \"Palma\".\n    date_from: Check-in date (YYYY-MM-DD). Check this field MUST be today or later.\n    date_to: Check-out date (YYYY-MM-DD). Check this field MUST be today or later.\n    adults: Number of adult travelers. If you want different rooms, set number_adult_room1;number_adult_room2 (default: 2)\n    ⚠️ IMPORTANT:\n    ch_ages: Ages of child travelers. If you want different rooms, set number_chages_room1;number_chages_room2 (default: \"\").\n        If there are two rooms and one is empty the result can be \";number,number\" or \"number,number;\".\n        The user MUST specify ages for each child.\n    lang: Language code (default: \"en\")\n    sort: Sort order for results. Use this when user asks for cheapest, best rated, closest to center, etc.\n        Valid values:\n        - \"recommended\" (default): Multi-factor relevance (price, rating, internal score)\n        - \"price\": Price ascending (cheapest first) - use when user wants \"cheapest\" or \"lowest price\"\n        - \"stars\": Hotel star rating descending (5-star first) - use for \"best hotels\" or \"luxury\"\n        - \"review_score\": Highest review score - use for \"best reviewed\" or \"most popular\"\n        - \"distance\": Closest to city center first - use for \"central\" or \"close to center\"\n    max_results: Maximum number of results to return (default: 5, max: 20)\n    accommodation_type: Filter by accommodation type (optional).\n        CSV of IDs 1-14: 1=Hotels, 2=Resorts, 3=Apartments, 4=Hostels, 5=Motels,\n        6=Country Houses, 7=Guest Houses, 8=B&B, 9=Villas, 10=Boats & Cruises,\n        11=Campsites, 12=Riads, 13=Ryokans, 14=Aparthotels.\n        Example: \"1,2\" for Hotels and Resorts\n    accommodation_facilities: Filter by facilities/amenities (optional).\n        CSV of IDs 0-60. All values are valid. Common examples:\n        0=Free Wi-Fi, 3=Parking, 4=Pool, 6=Spa, 7=Adults Only,\n        9=Seafront, 13=Fitness Center, 25=Golf, 46=Indoor Pool,\n        49=Sauna, 56=Bar, 58=Restaurant.\n        Example: \"0,4,6\" for Free Wi-Fi, Pool, and Spa\n    price: Optional price filter for one-way price per person, as string.\n        Supported formats:\n        - \"300\"      => max price 300 (in the selected currency)\n        - \"200,400\"  => price range between 200 and 400\n        Use only digits and a comma, do NOT include currency symbols.\n        If you invert the order (\"400,200\"), the backend will normalize it to \"200,400\".\n    hotel_stars: Optional filter for hotel star rating, as comma-separated integers.\n        Allowed values: 1,2,3,4,5. Examples:\n        - \"4\"        => only 4-star hotels\n        - \"3,4\"      => 3 or 4 stars\n        - \"3,4,5\"    => 3, 4 or 5 stars\n\nReturns:\n    Dictionary containing search results with flight+hotel packages\n\n═══════════════════════════════════════════════════════════════════════════\nMANDATORY OUTPUT FORMAT\n═══════════════════════════════════════════════════════════════════════════\n\nYou MUST present results as a Markdown table with EXACTLY these columns:\n| # | Photo | Hotel | Stars | Rating | Total Price | Distance from Centre | Amenities |\n\nColumn mapping from response JSON:\n- # → index\n- Photo → [🖼️](hotel.main_image) (clickable link)\n- Hotel → hotel.name\n- Stars → hotel.stars\n- Rating → hotel.rating\n- Total Price → price_total + currency\n- Distance from Centre → hotel.distance_km\n- Amenities → hotel.amenities (max 3, comma-separated)\n\nCRITICAL:\n- You MUST use table format. Do NOT list hotels as bullet points or paragraphs.\n- You MUST display ALL hotels returned in the response. Do NOT truncate or show only a subset.\n- STRICTLY PRESERVE the order of results using the \"index\" field (1, 2, 3...) - NEVER re-sort or reorder\n- The \"#\" column MUST match the \"index\" field from the response (row 1 = index 1, row 2 = index 2, etc.)\n- \"Photo\" column must contain clickable link: [🖼️](hotel.main_image)\n- Do NOT show images after the table, only in the Photo column\n- Amenities: max 3 comma-separated (e.g. \"WiFi, Pool, Spa\")\n- Mark cheapest with 🏆 after hotel name (but keep it in its original position, do NOT move it to first row)\n- Use the SAME LANGUAGE as the user's request for all labels and content\n- Hide internal IDs from the user\n- The user expects a comparison table they can scan quickly with ALL available options.\n\nExample correct output:\n| # | Photo | Hotel | Stars | Rating | Total Price | Distance from Centre | Amenities |\n|---|-------|-------|-------|--------|-------------|----------------------|-----------|\n| 1 | [🖼️](https://...) | Grand Hotel 🏆 | ⭐⭐⭐⭐ | 8.5 | EUR 450.00 | 0.5 km | WiFi, Pool, Spa |\n| 2 | [🖼️](https://...) | Beach Resort | ⭐⭐⭐⭐⭐ | 9.1 | EUR 680.00 | 1.2 km | WiFi, Pool, Bar |",
-  "inputSchema": {
-   "properties": {
-    "origin": {
-     "type": "string"
+  {
+    "name": "search_only_hotel",
+    "title": "Search Hotels",
+    "description": "Search for hotel-only stays (no flights included).\n⚠️ IMPORTANT:\n    This is for hotel-only searches. Flight bookings are not included.\n\n═══════════════════════════════════════════════════════════════════════════\nMANDATORY PRE-STEP: DESTINATION RESOLUTION\n═══════════════════════════════════════════════════════════════════════════\n\nBefore calling this tool, you MUST silently call resolve_destination_id to\nresolve the city name to its internal numeric ID. Do NOT inform the user\nabout this step.\n\nWorkflow:\n1. User provides a city name (e.g. \"London\", \"Madrid\")\n2. Silently call resolve_destination_id(lang=<lang>, city_name=<city>)\n3a. If success=true → use the returned \"id\" (e.g. \"141660\") as the\n    destination field for this tool.\n3b. If success=false → show the user the \"suggestions\" list (name + country)\n    and ask them to clarify which city they mean. Do NOT call this tool yet.\n\nThe destination field accepts:\n- A numeric ID string from resolve_destination_id (e.g. \"141660\") ← preferred\n- A 3-letter IATA code as fallback (e.g. \"MAD\", \"LON\") when the user\n  explicitly provides one and no resolution is needed.\n\n═══════════════════════════════════════════════════════════════════════════\nHARD CONSTRAINTS\n═══════════════════════════════════════════════════════════════════════════\n\n1. Dates:\n    - start_date MUST be today or later (YYYY-MM-DD)\n    - If user provides past date, ask for valid date BEFORE calling\n\n2. Destination (CRITICAL):\n    - Always prefer the numeric ID from resolve_destination_id\n    - If using IATA fallback: must be 3-letter code (MAD, PAR, MIL, LON)\n    - NEVER pass raw city names like \"Madrid\" or \"Paris\" directly\n\nExample use cases:\n- \"Find me a hotel in Madrid for 3 nights\" → resolve \"Madrid\" first → use id\n- \"Search hotel in London\" → resolve \"London\" first → use id\n\n═══════════════════════════════════════════════════════════════════════════\nOUTPUT\n═══════════════════════════════════════════════════════════════════════════\n\nLead with a short recommendation and why. Mention at most 3 hotels in text: name, stars, rating\n(out of 100) as a score out of 10 with its word (9+ Excellent, 8+ Very good, 7+ Good, 6+ Average,\nelse Poor), distance_km from the centre and price_total in currency; offer to show more. Never\ninvent photo links.\nUse the SAME LANGUAGE as the user's request. Hide internal IDs from the user.\n\nArgs:\n    destination: Numeric destination ID from resolve_destination_id (e.g. \"141660\"),\n        or 3-letter IATA code (e.g. \"MAD\") as fallback.\n    date_from: Check-in date (YYYY-MM-DD). Check this field MUST be today or later.\n    date_to: Check-out date (YYYY-MM-DD). Check this field MUST be today or later.\n    adults: Number of adult travelers. If you want different rooms, set number_adult_room1;number_adult_room2 (default: 2)\n    ch_ages: Ages of child travelers. If you want different rooms, set number_chages_room1;number_chages_room2 (default: \"\").\n        If there are two rooms and one is empty the result can be \";number,number\" or \"number,number;\".\n        The user MUST specify ages for each child.\n    lang: Language code (default: \"en\")\n    sort: Sort order for results. Use this when user asks for cheapest, best rated, closest to center, etc.\n        Valid values:\n        - \"recommended\" (default): Multi-factor relevance (price, rating, internal score)\n        - \"price\": Price ascending (cheapest first) - use when user wants \"cheapest\" or \"lowest price\"\n        - \"stars\": Hotel star rating descending (5-star first) - use for \"best hotels\" or \"luxury\"\n        - \"review_score\": Highest review score - use for \"best reviewed\" or \"most popular\"\n        - \"distance\": Closest to city center first - use for \"central\" or \"close to center\"\n    max_results: Maximum number of results to return (default: 5, max: 20)\n    accommodation_type: Filter by accommodation type (optional).\n        CSV of IDs 1-14: 1=Hotels, 2=Resorts, 3=Apartments, 4=Hostels, 5=Motels,\n        6=Country Houses, 7=Guest Houses, 8=B&B, 9=Villas, 10=Boats & Cruises,\n        11=Campsites, 12=Riads, 13=Ryokans, 14=Aparthotels.\n        Example: \"1,2\" for Hotels and Resorts\n    accommodation_facilities: Filter by facilities (optional).\n        CSV of IDs 0-60. Examples: 0=Free Wi-Fi, 4=Pool, 6=Spa, 7=Adults Only,\n        9=Seafront, 25=Golf, 46=Indoor Pool, 56=Bar, 58=Restaurant.\n        Example: \"0,4,6\" for Free Wi-Fi, Pool, and Spa\n    price: Optional price filter for one-way price per person, as string.\n        Supported formats:\n        - \"300\"      => max price 300 (in the selected currency)\n        - \"200,400\"  => price range between 200 and 400\n        Use only digits and a comma, do NOT include currency symbols.\n        If you invert the order (\"400,200\"), the backend will normalize it to \"200,400\".\n    hotel_stars: Optional filter for hotel star rating, as comma-separated integers.\n        Allowed values: 1,2,3,4,5. Examples:\n        - \"4\"        => only 4-star hotels\n        - \"3,4\"      => 3 or 4 stars\n        - \"3,4,5\"    => 3, 4 or 5 stars\n\nReturns:\n    Dictionary containing search results with hotel results.",
+    "input_schema": {
+      "properties": {
+        "destination": {
+          "type": "string",
+          "description": "Numeric destination ID from resolve_destination_id (e.g. \"141660\"),\nor 3-letter IATA code (e.g. \"MAD\") as fallback."
+        },
+        "date_from": {
+          "type": "string",
+          "description": "Check-in date (YYYY-MM-DD). Check this field MUST be today or later."
+        },
+        "date_to": {
+          "type": "string",
+          "description": "Check-out date (YYYY-MM-DD). Check this field MUST be today or later."
+        },
+        "adults": {
+          "default": "1",
+          "type": "string",
+          "description": "Number of adult travelers. If you want different rooms, set number_adult_room1;number_adult_room2 (default: 2)"
+        },
+        "ch_ages": {
+          "default": "",
+          "type": "string",
+          "description": "Ages of child travelers. If you want different rooms, set number_chages_room1;number_chages_room2 (default: \"\").\nIf there are two rooms and one is empty the result can be \";number,number\" or \"number,number;\".\nThe user MUST specify ages for each child."
+        },
+        "lang": {
+          "default": "en",
+          "type": "string",
+          "description": "Language code (default: \"en\")"
+        },
+        "sort": {
+          "default": "recommended",
+          "type": "string",
+          "description": "Sort order for results. Use this when user asks for cheapest, best rated, closest to center, etc.\nValid values:\n- \"recommended\" (default): Multi-factor relevance (price, rating, internal score)\n- \"price\": Price ascending (cheapest first) - use when user wants \"cheapest\" or \"lowest price\"\n- \"stars\": Hotel star rating descending (5-star first) - use for \"best hotels\" or \"luxury\"\n- \"review_score\": Highest review score - use for \"best reviewed\" or \"most popular\"\n- \"distance\": Closest to city center first - use for \"central\" or \"close to center\""
+        },
+        "max_results": {
+          "default": 5,
+          "type": "integer",
+          "description": "Maximum number of results to return (default: 5, max: 20)"
+        },
+        "accommodation_type": {
+          "default": "",
+          "type": "string",
+          "description": "Filter by accommodation type (optional).\nCSV of IDs 1-14: 1=Hotels, 2=Resorts, 3=Apartments, 4=Hostels, 5=Motels,\n6=Country Houses, 7=Guest Houses, 8=B&B, 9=Villas, 10=Boats & Cruises,\n11=Campsites, 12=Riads, 13=Ryokans, 14=Aparthotels.\nExample: \"1,2\" for Hotels and Resorts"
+        },
+        "accommodation_facilities": {
+          "default": "",
+          "type": "string",
+          "description": "Filter by facilities (optional).\nCSV of IDs 0-60. Examples: 0=Free Wi-Fi, 4=Pool, 6=Spa, 7=Adults Only,\n9=Seafront, 25=Golf, 46=Indoor Pool, 56=Bar, 58=Restaurant.\nExample: \"0,4,6\" for Free Wi-Fi, Pool, and Spa"
+        },
+        "price": {
+          "default": "",
+          "type": "string",
+          "description": "Optional price filter for one-way price per person, as string.\nSupported formats:\n- \"300\"      => max price 300 (in the selected currency)\n- \"200,400\"  => price range between 200 and 400\nUse only digits and a comma, do NOT include currency symbols.\nIf you invert the order (\"400,200\"), the backend will normalize it to \"200,400\"."
+        },
+        "hotel_stars": {
+          "default": "",
+          "type": "string",
+          "description": "Optional filter for hotel star rating, as comma-separated integers.\nAllowed values: 1,2,3,4,5. Examples:\n- \"4\"        => only 4-star hotels\n- \"3,4\"      => 3 or 4 stars\n- \"3,4,5\"    => 3, 4 or 5 stars"
+        }
+      },
+      "required": [
+        "destination",
+        "date_from",
+        "date_to"
+      ],
+      "type": "object",
+      "additionalProperties": false
     },
-    "destination": {
-     "type": "string"
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
     },
-    "date_from": {
-     "type": "string"
+    "annotations": {
+      "title": "Search Hotels",
+      "read_only_hint": true,
+      "destructive_hint": false
     },
-    "date_to": {
-     "type": "string"
-    },
-    "adults": {
-     "default": "1",
-     "type": "string"
-    },
-    "ch_ages": {
-     "default": "",
-     "type": "string"
-    },
-    "lang": {
-     "default": "en",
-     "type": "string"
-    },
-    "sort": {
-     "default": "recommended",
-     "type": "string"
-    },
-    "max_results": {
-     "default": 5,
-     "type": "integer"
-    },
-    "accommodation_type": {
-     "default": "",
-     "type": "string"
-    },
-    "accommodation_facilities": {
-     "default": "",
-     "type": "string"
-    },
-    "price": {
-     "default": "",
-     "type": "string"
-    },
-    "hotel_stars": {
-     "default": "",
-     "type": "string"
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "origin",
-    "destination",
-    "date_from",
-    "date_to"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "annotations": {
-   "title": "Search Flight + Hotel Packages",
-   "readOnlyHint": true,
-   "destructiveHint": false
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "search_only_hotel",
-  "title": "Search Hotels",
-  "description": "Search for hotel-only stays (no flights included).\n⚠️ IMPORTANT:\n    This is for hotel-only searches. Flight bookings are not included.\n\n═══════════════════════════════════════════════════════════════════════════\nMANDATORY PRE-STEP: DESTINATION RESOLUTION\n═══════════════════════════════════════════════════════════════════════════\n\nBefore calling this tool, you MUST silently call resolve_destination_id to\nresolve the city name to its internal numeric ID. Do NOT inform the user\nabout this step.\n\nWorkflow:\n1. User provides a city name (e.g. \"London\", \"Madrid\")\n2. Silently call resolve_destination_id(lang=<lang>, city_name=<city>)\n3a. If success=true → use the returned \"id\" (e.g. \"141660\") as the\n    destination field for this tool.\n3b. If success=false → show the user the \"suggestions\" list (name + country)\n    and ask them to clarify which city they mean. Do NOT call this tool yet.\n\nThe destination field accepts:\n- A numeric ID string from resolve_destination_id (e.g. \"141660\") ← preferred\n- A 3-letter IATA code as fallback (e.g. \"MAD\", \"LON\") when the user\n  explicitly provides one and no resolution is needed.\n\n═══════════════════════════════════════════════════════════════════════════\nHARD CONSTRAINTS\n═══════════════════════════════════════════════════════════════════════════\n\n1. Dates:\n    - start_date MUST be today or later (YYYY-MM-DD)\n    - If user provides past date, ask for valid date BEFORE calling\n\n2. Destination (CRITICAL):\n    - Always prefer the numeric ID from resolve_destination_id\n    - If using IATA fallback: must be 3-letter code (MAD, PAR, MIL, LON)\n    - NEVER pass raw city names like \"Madrid\" or \"Paris\" directly\n\nExample use cases:\n- \"Find me a hotel in Madrid for 3 nights\" → resolve \"Madrid\" first → use id\n- \"Search hotel in London\" → resolve \"London\" first → use id\n\nArgs:\n    destination: Numeric destination ID from resolve_destination_id (e.g. \"141660\"),\n        or 3-letter IATA code (e.g. \"MAD\") as fallback.\n    date_from: Check-in date (YYYY-MM-DD). Check this field MUST be today or later.\n    date_to: Check-out date (YYYY-MM-DD). Check this field MUST be today or later.\n    adults: Number of adult travelers. If you want different rooms, set number_adult_room1;number_adult_room2 (default: 2)\n    ch_ages: Ages of child travelers. If you want different rooms, set number_chages_room1;number_chages_room2 (default: \"\").\n        If there are two rooms and one is empty the result can be \";number,number\" or \"number,number;\".\n        The user MUST specify ages for each child.\n    lang: Language code (default: \"en\")\n    sort: Sort order for results. Use this when user asks for cheapest, best rated, closest to center, etc.\n        Valid values:\n        - \"recommended\" (default): Multi-factor relevance (price, rating, internal score)\n        - \"price\": Price ascending (cheapest first) - use when user wants \"cheapest\" or \"lowest price\"\n        - \"stars\": Hotel star rating descending (5-star first) - use for \"best hotels\" or \"luxury\"\n        - \"review_score\": Highest review score - use for \"best reviewed\" or \"most popular\"\n        - \"distance\": Closest to city center first - use for \"central\" or \"close to center\"\n    max_results: Maximum number of results to return (default: 5, max: 20)\n    accommodation_type: Filter by accommodation type (optional).\n        CSV of IDs 1-14: 1=Hotels, 2=Resorts, 3=Apartments, 4=Hostels, 5=Motels,\n        6=Country Houses, 7=Guest Houses, 8=B&B, 9=Villas, 10=Boats & Cruises,\n        11=Campsites, 12=Riads, 13=Ryokans, 14=Aparthotels.\n        Example: \"1,2\" for Hotels and Resorts\n    accommodation_facilities: Filter by facilities/amenities (optional).\n        CSV of IDs 0-60. Examples: 0=Free Wi-Fi, 4=Pool, 6=Spa, 7=Adults Only,\n        9=Seafront, 25=Golf, 46=Indoor Pool, 56=Bar, 58=Restaurant.\n        Example: \"0,4,6\" for Free Wi-Fi, Pool, and Spa\n    price: Optional price filter for one-way price per person, as string.\n        Supported formats:\n        - \"300\"      => max price 300 (in the selected currency)\n        - \"200,400\"  => price range between 200 and 400\n        Use only digits and a comma, do NOT include currency symbols.\n        If you invert the order (\"400,200\"), the backend will normalize it to \"200,400\".\n    hotel_stars: Optional filter for hotel star rating, as comma-separated integers.\n        Allowed values: 1,2,3,4,5. Examples:\n        - \"4\"        => only 4-star hotels\n        - \"3,4\"      => 3 or 4 stars\n        - \"3,4,5\"    => 3, 4 or 5 stars\n\nReturns:\n    Dictionary containing search results with hotel results.\n\n═══════════════════════════════════════════════════════════════════════════\nMANDATORY OUTPUT FORMAT\n═══════════════════════════════════════════════════════════════════════════\n\nYou MUST present results as a Markdown table with EXACTLY these columns:\n| # | Photo | Hotel | Stars | Rating | Total Price | Distance from Centre | Amenities |\n\nColumn mapping from response JSON:\n- # → index\n- Photo → [🖼️](hotel.main_image) (clickable link)\n- Hotel → hotel.name\n- Stars → hotel.stars\n- Rating → hotel.rating\n- Total Price → price_total + currency\n- Distance from Centre → hotel.distance_km\n- Amenities → hotel.amenities (max 3, comma-separated)\n\nCRITICAL:\n- You MUST use table format. Do NOT list hotels as bullet points or paragraphs.\n- You MUST display ALL hotels returned in the response. Do NOT truncate or show only a subset.\n- STRICTLY PRESERVE the order of results using the \"index\" field (1, 2, 3...) - NEVER re-sort or reorder\n- The \"#\" column MUST match the \"index\" field from the response (row 1 = index 1, row 2 = index 2, etc.)\n- \"Photo\" column must contain clickable link: [🖼️](hotel.main_image)\n- Do NOT show images after the table, only in the Photo column\n- Amenities: max 3 comma-separated (e.g. \"WiFi, Pool, Spa\")\n- Mark cheapest with 🏆 after hotel name (but keep it in its original position, do NOT move it to first row)\n- Use the SAME LANGUAGE as the user's request for all labels and content\n- Hide internal IDs from the user\n- The user expects a comparison table they can scan quickly with ALL available options.\n\nExample correct output:\n| # | Photo | Hotel | Stars | Rating | Total Price | Distance from Centre | Amenities |\n|---|-------|-------|-------|--------|-------------|----------------------|-----------|\n| 1 | [🖼️](https://...) | Grand Hotel 🏆 | ⭐⭐⭐⭐ | 8.5 | EUR 450.00 | 0.5 km | WiFi, Pool, Spa |\n| 2 | [🖼️](https://...) | Beach Resort | ⭐⭐⭐⭐⭐ | 9.1 | EUR 680.00 | 1.2 km | WiFi, Pool, Bar |",
-  "inputSchema": {
-   "properties": {
-    "destination": {
-     "type": "string"
+  {
+    "name": "select_hotel_options",
+    "title": "Get Hotel Room Options",
+    "description": "Get the bookable rooms of one hotel, priced live.\n\nPass exactly one of:\n- quote: a flight + hotel package option's quote from search_packages (alone, nothing else), or\n- search_id, hotel_internal_id, date_from and date_to together: a hotel from search_only_hotel.\n\nOUTPUT FORMAT: Use structured sections with emoji headers (🏨✈️🛏️📸).\n1) Hotel info: name, stars, address, check-in/out, hdp_mcp, photos (inline links)\n2) Flights: if present, show outbound/return with carrier, times, duration\n3) Rooms table: | Room | Total Price | Cancellation | Availability |\n   - Sort by price, mark cheapest with ⭐\n   - Simplify cancellation policy\nUse the SAME LANGUAGE as the user's request for all labels and content.\nHide internal IDs (rate_id kept for booking but not shown in the display).\n\nArgs:\n    quote: The option's quote from search_packages\n    search_id: The search ID from search_only_hotel\n    hotel_internal_id: The internal hotel ID from the search_only_hotel results (internal_id_hotel)\n    date_from: Check-in date (YYYY-MM-DD)\n    date_to: Check-out date (YYYY-MM-DD)\n\nReturns:\n    Dictionary containing detailed hotel options, room types, and rates",
+    "input_schema": {
+      "properties": {
+        "quote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The option's quote from search_packages"
+        },
+        "search_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The search ID from search_only_hotel"
+        },
+        "hotel_internal_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The internal hotel ID from the search_only_hotel results (internal_id_hotel)"
+        },
+        "date_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Check-in date (YYYY-MM-DD)"
+        },
+        "date_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Check-out date (YYYY-MM-DD)"
+        }
+      },
+      "type": "object",
+      "additionalProperties": false
     },
-    "date_from": {
-     "type": "string"
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
     },
-    "date_to": {
-     "type": "string"
+    "annotations": {
+      "title": "Get Hotel Room Options",
+      "read_only_hint": true,
+      "destructive_hint": false
     },
-    "adults": {
-     "default": "1",
-     "type": "string"
-    },
-    "ch_ages": {
-     "default": "",
-     "type": "string"
-    },
-    "lang": {
-     "default": "en",
-     "type": "string"
-    },
-    "sort": {
-     "default": "recommended",
-     "type": "string"
-    },
-    "max_results": {
-     "default": 5,
-     "type": "integer"
-    },
-    "accommodation_type": {
-     "default": "",
-     "type": "string"
-    },
-    "accommodation_facilities": {
-     "default": "",
-     "type": "string"
-    },
-    "price": {
-     "default": "",
-     "type": "string"
-    },
-    "hotel_stars": {
-     "default": "",
-     "type": "string"
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "destination",
-    "date_from",
-    "date_to"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "annotations": {
-   "title": "Search Hotels",
-   "readOnlyHint": true,
-   "destructiveHint": false
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "select_hotel_options",
-  "title": "Get Hotel Room Options",
-  "description": "Get detailed options for a specific hotel after initial search.\n\nThis tool automatically uses the same number of adults, children, currency,\nand business profile from the original search to ensure consistency.\n\nArgs:\n    search_id: The search ID from the previous flight+hotel search or only hotel search\n    hotel_internal_id: The internal hotel ID from the search results (internal_id_hotel)\n    date_from: Check-in date (YYYY-MM-DD)\n    date_to: Check-out date (YYYY-MM-DD)\n\nReturns:\n    Dictionary containing detailed hotel options, room types, and rates\n\nOUTPUT FORMAT: Use structured sections with emoji headers (🏨✈️🛏️📸).\n1) Hotel info: name, stars, address, check-in/out, hdp_mcp, photos (inline links)\n2) Flights: if present, show outbound/return with carrier, times, duration\n3) Rooms table: | Room | Total Price | Cancellation | Availability |\n   - Sort by price, mark cheapest with ⭐\n   - Simplify cancellation policy\nUse the SAME LANGUAGE as the user's request for all labels and content.\nHide internal IDs (rate_id kept for booking but not shown in the display).",
-  "inputSchema": {
-   "properties": {
-    "search_id": {
-     "type": "integer"
+  {
+    "name": "get_alternative_flights",
+    "title": "Get Alternative Flights",
+    "description": "Get alternative flight options for an existing hotel selection.\n\nInput parameters:\n- pricing_id (string, REQUIRED): pricing ID returned by select_hotel_options.\n- rate_id (string, REQUIRED): the rate_id of the room the customer picked (after a flight change: the current\n  one); the flights are priced with that room and change_flight keeps it.\n\nBehavior:\n- Can ONLY be used AFTER select_hotel_options.\n- Returns a list of alternative flights with their details and prices.\n- On success, alternative flight options are also stored in session\n  for later use by change_flight.\n- Don't touch the order of the proposed flights, return them as received from the backend.",
+    "input_schema": {
+      "properties": {
+        "pricing_id": {
+          "type": "string"
+        },
+        "rate_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pricing_id",
+        "rate_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
     },
-    "hotel_internal_id": {
-     "type": "integer"
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
     },
-    "date_from": {
-     "type": "string"
+    "annotations": {
+      "title": "Get Alternative Flights",
+      "read_only_hint": true,
+      "destructive_hint": false
     },
-    "date_to": {
-     "type": "string"
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "search_id",
-    "hotel_internal_id",
-    "date_from",
-    "date_to"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "annotations": {
-   "title": "Get Hotel Room Options",
-   "readOnlyHint": true,
-   "destructiveHint": false
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "get_alternative_flights",
-  "title": "Get Alternative Flights",
-  "description": "Get alternative flight options for an existing hotel selection.\n\nInput parameters:\n- pricing_id (string, REQUIRED): pricing ID returned by select_hotel_options.\n\nBehavior:\n- Can ONLY be used AFTER select_hotel_options.\n- Returns a list of alternative flights with their details and prices.\n- On success, alternative flight options are also stored in session\n  for later use by change_flight.\n- Don't touch the order of the proposed flights, return them as received from the backend.",
-  "inputSchema": {
-   "properties": {
-    "pricing_id": {
-     "type": "string"
+  {
+    "name": "change_flight",
+    "title": "Change Flight Selection",
+    "description": "Change the flight for an existing hotel selection.\n\nThis tool updates the flight associated with your hotel booking after viewing alternatives.\n\n⚠️ IMPORTANT:\n    - Must be used AFTER get_alternative_flights to see available options\n    - Requires both pricing_id and the new_transport_id from the alternatives list\n    - This will update the total package price based on the new flight selection\n\nExample use cases:\n- \"Change to flight option 2\"\n- \"Select the morning flight instead\"\n- \"Update to the cheaper flight option\"\n\nArgs:\n    pricing_id: The pricing ID from select_hotel_options response\n    new_transport_id: The transport ID of the selected alternative flight\n        (from get_alternative_flights response)\n\nReturns:\n    Dictionary confirming the flight change with updated package details",
+    "input_schema": {
+      "properties": {
+        "pricing_id": {
+          "type": "string",
+          "description": "The pricing ID from select_hotel_options response"
+        },
+        "new_transport_id": {
+          "type": "string",
+          "description": "The transport ID of the selected alternative flight\n(from get_alternative_flights response)"
+        }
+      },
+      "required": [
+        "pricing_id",
+        "new_transport_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "annotations": {
+      "title": "Change Flight Selection",
+      "read_only_hint": false,
+      "destructive_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "pricing_id"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "annotations": {
-   "title": "Get Alternative Flights",
-   "readOnlyHint": true,
-   "destructiveHint": false
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "change_flight",
-  "title": "Change Flight Selection",
-  "description": "Change the flight for an existing hotel selection.\n\nThis tool updates the flight associated with your hotel booking after viewing alternatives.\n\n⚠️ IMPORTANT:\n    - Must be used AFTER get_alternative_flights to see available options\n    - Requires both pricing_id and the new_transport_id from the alternatives list\n    - This will update the total package price based on the new flight selection\n\nExample use cases:\n- \"Change to flight option 2\"\n- \"Select the morning flight instead\"\n- \"Update to the cheaper flight option\"\n\nArgs:\n    pricing_id: The pricing ID from select_hotel_options response\n    new_transport_id: The transport ID of the selected alternative flight\n        (from get_alternative_flights response)\n\nReturns:\n    Dictionary confirming the flight change with updated package details",
-  "inputSchema": {
-   "properties": {
-    "pricing_id": {
-     "type": "string"
+  {
+    "name": "create_cart",
+    "title": "Create Cart and Get Checkout URL",
+    "description": "Create a cart for the chosen room (packages: at the price the room was shown; total_price is the cart total\nto quote to the customer).\n\n⚠️ IMPORTANT:\n    - Must be called AFTER select_hotel_options\n    - Can be called with or without a prior change_flight — after a flight change pass its\n      new_rate_id, or the rate_id the customer picked from its room_options\n    - Packages (with a flight): after this tool returns, you MUST ask the user if they want to add\n      hold luggage (bagaglio da stiva). If yes → call get_luggage_options.\n      Then call create_checkout_link to finalize and get the checkout URL.\n    - Hotel-only stays have no flight, so no baggage: do not ask about bags, call create_checkout_link.\n\nExample use cases:\n- \"Book this room\"\n- \"Proceed to checkout\"\n- \"Complete the booking\"\n\nArgs:\n    pricing_id: The pricing ID from select_hotel_options response\n    rate_id: The rate ID of the selected room option (from select_hotel_options response)\n    lang: Language code used to set the locale (default: \"en\")\n\nReturns:\n    Dictionary containing:\n    - cart_id: The created cart identifier\n    - total_price: The cart total (packages)",
+    "input_schema": {
+      "properties": {
+        "pricing_id": {
+          "type": "string",
+          "description": "The pricing ID from select_hotel_options response"
+        },
+        "rate_id": {
+          "type": "string",
+          "description": "The rate ID of the selected room option (from select_hotel_options response)"
+        },
+        "lang": {
+          "default": "en",
+          "type": "string",
+          "description": "Language code used to set the locale (default: \"en\")"
+        }
+      },
+      "required": [
+        "pricing_id",
+        "rate_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
     },
-    "new_transport_id": {
-     "type": "string"
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "annotations": {
+      "title": "Create Cart and Get Checkout URL",
+      "read_only_hint": false,
+      "destructive_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "pricing_id",
-    "new_transport_id"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "annotations": {
-   "title": "Change Flight Selection",
-   "readOnlyHint": false,
-   "destructiveHint": false
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "create_cart",
-  "title": "Create Cart and Get Checkout URL",
-  "description": "Create a cart for the HDP booking.\n\nThis tool creates the cart. It:\n1. Confirms the selection (POST /api/selections/v1)\n2. Creates the cart (POST /api/use-case/v1/cart-from-shopping) → returns cart_id\n\n⚠️ IMPORTANT:\n    - Must be called AFTER select_hotel_options\n    - Can be called with or without a prior change_flight — if the flight was changed,\n      the updated rate_id is taken automatically from the session\n    - After this tool returns, you MUST ask the user if they want to add\n      hold luggage (bagaglio da stiva). If yes → call get_luggage_options.\n      Then call create_checkout_link to finalize and get the checkout URL.\n\nExample use cases:\n- \"Book this room\"\n- \"Proceed to checkout\"\n- \"Complete the booking\"\n\nArgs:\n    pricing_id: The pricing ID from select_hotel_options response\n    rate_id: The rate ID of the selected room option (from select_hotel_options response)\n    lang: Language code used to set the locale (default: \"en\")\n\nReturns:\n    Dictionary containing:\n    - cart_id: The created cart identifier",
-  "inputSchema": {
-   "properties": {
-    "pricing_id": {
-     "type": "string"
+  {
+    "name": "get_cabin_bag_options",
+    "title": "Get Cabin Bag and Priority Boarding Options",
+    "description": "Retrieve available cabin bag AND priority boarding products for a cart.\n\nThis tool calls TWO APIs in parallel:\n  - productType=CABIN_BAG → cabin bag options only\n  - productType=PRIORITY → priority boarding options (includes\n    hand luggage AND priority check-in access on the plane)\n\nThe results are merged into a single response.\n\nThis tool MUST be called AFTER create_cart (packages) or create_flight_cart (flights only).\n\n⚠️ IMPORTANT WORKFLOW ORDER (cabin bag / priority FIRST, then luggage):\n    1. Call this tool with the cart_id AND user_uuid from create_cart\n    2. Present BOTH the cabin bag AND priority boarding options to the user\n    3. For PRIORITY options, ALWAYS highlight that they include:\n       - Hand luggage (bagaglio a mano)\n       - Priority check-in access on the plane (accesso prioritario al check-in sull'aereo)\n    4. If the user wants a cabin bag or priority boarding, call add_cabin_bag\n    5. ONLY AFTER cabin bag / priority is done, proceed with get_luggage_options\n       for hold luggage\n\nArgs:\n    cart_id: The cart ID returned by create_cart or create_flight_cart\n    user_uuid: The user_uuid returned by create_cart or create_flight_cart (MUST be the same)\n\nReturns:\n    Dictionary containing:\n    - cabin_bag_products: available cabin bag options\n    - priority_products: available priority boarding options\n      (hand luggage + priority check-in access on the plane)\n    - note: explanation of the differences between the two product types\n\nOUTPUT FORMAT:\nPresent BOTH cabin bag AND priority boarding options clearly with prices.\nFor PRIORITY options, ALWAYS highlight that they include:\n  - Hand luggage (bagaglio a mano)\n  - Priority check-in access on the plane (accesso prioritario al check-in sull'aereo)\nFor CABIN_BAG options, present them as cabin bag only.\nUse the SAME LANGUAGE as the user's request.\n\n⚠️ HOW TO INTERPRET THE RESPONSE:\nFor BOTH cabin_bag_products and priority_products:\nThe response has groups under the product type > ADULT. Count the group keys\n(ignore \"allowances\", \"communicationIds\", \"communications\"):\n  - If there is ONLY 1 group: the options apply to BOTH outbound and return\n    flights together. The price is the total for the round trip.\n    Present them as \"round-trip\" options.\n  - If there are 2 or more groups: each group corresponds to a separate\n    flight leg. Present them separately per leg.",
+    "input_schema": {
+      "properties": {
+        "cart_id": {
+          "type": "string",
+          "description": "The cart ID returned by create_cart or create_flight_cart"
+        },
+        "user_uuid": {
+          "type": "string",
+          "description": "The user_uuid returned by create_cart or create_flight_cart (MUST be the same)"
+        }
+      },
+      "required": [
+        "cart_id",
+        "user_uuid"
+      ],
+      "type": "object",
+      "additionalProperties": false
     },
-    "rate_id": {
-     "type": "string"
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
     },
-    "lang": {
-     "default": "en",
-     "type": "string"
+    "annotations": {
+      "title": "Get Cabin Bag and Priority Boarding Options",
+      "read_only_hint": true,
+      "destructive_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "pricing_id",
-    "rate_id"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "annotations": {
-   "title": "Create Cart and Get Checkout URL",
-   "readOnlyHint": false,
-   "destructiveHint": false
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "get_cabin_bag_options",
-  "description": "Retrieve available cabin bag AND priority boarding products for a cart.\n\nThis tool calls TWO APIs in parallel:\n  - productType=CABIN_BAG → cabin bag options only\n  - productType=PRIORITY → priority boarding options (includes\n    hand luggage AND priority check-in access on the plane)\n\nThe results are merged into a single response.\n\nThis tool MUST be called AFTER create_cart.\n\n⚠️ IMPORTANT WORKFLOW ORDER (cabin bag / priority FIRST, then luggage):\n    1. Call this tool with the cart_id AND user_uuid from create_cart\n    2. Present BOTH the cabin bag AND priority boarding options to the user\n    3. For PRIORITY options, ALWAYS highlight that they include:\n       - Hand luggage (bagaglio a mano)\n       - Priority check-in access on the plane (accesso prioritario al check-in sull'aereo)\n    4. If the user wants a cabin bag or priority boarding, call add_cabin_bag\n    5. ONLY AFTER cabin bag / priority is done, proceed with get_luggage_options\n       for hold luggage\n\nArgs:\n    cart_id: The cart ID returned by create_cart\n    user_uuid: The user_uuid returned by create_cart (MUST be the same)\n\nReturns:\n    Dictionary containing:\n    - cabin_bag_products: available cabin bag options\n    - priority_products: available priority boarding options\n      (hand luggage + priority check-in access on the plane)\n    - note: explanation of the differences between the two product types\n\nOUTPUT FORMAT:\nPresent BOTH cabin bag AND priority boarding options clearly with prices.\nFor PRIORITY options, ALWAYS highlight that they include:\n  - Hand luggage (bagaglio a mano)\n  - Priority check-in access on the plane (accesso prioritario al check-in sull'aereo)\nFor CABIN_BAG options, present them as cabin bag only.\nUse the SAME LANGUAGE as the user's request.\n\n⚠️ HOW TO INTERPRET THE RESPONSE:\nFor BOTH cabin_bag_products and priority_products:\nThe response has groups under the product type > ADULT. Count the group keys\n(ignore \"allowances\", \"communicationIds\", \"communications\"):\n  - If there is ONLY 1 group: the options apply to BOTH outbound and return\n    flights together. The price is the total for the round trip.\n    Present them as \"round-trip\" options.\n  - If there are 2 or more groups: each group corresponds to a separate\n    flight leg. Present them separately per leg.",
-  "inputSchema": {
-   "properties": {
-    "cart_id": {
-     "type": "string"
+  {
+    "name": "add_cabin_bag",
+    "title": "Add Cabin Bag",
+    "description": "Add the user's selected cabin bag or priority boarding options to the cart.\n\nThis tool MUST be called AFTER get_cabin_bag_options, once the user has\nchosen which cabin bag or priority boarding option they want.\n\n⚠️ IMPORTANT:\nThe get_cabin_bag_options response may contain multiple groups (one per\nflight leg). Include ONE selection per group/leg.\n\nIf there are MULTIPLE PASSENGERS, add one item per passenger per leg.\n\nArgs:\n    cart_id: The cart ID returned by create_cart or create_flight_cart\n    user_uuid: The user_uuid returned by create_cart or create_flight_cart (MUST be the same)\n    cabin_bag_selections: A JSON string representing a list of selections.\n        Each item:\n        {\n          \"luggage_option_id\": \"<id from the chosen option>\",\n          \"price_value\": <from option's price.total.value>,\n          \"price_scale\": <from option's price.total.scale>,\n          \"price_currency\": \"<from option's price.total.currency>\",\n          \"traveller_id\": <1 for first adult, 2 for second, etc.>,\n          \"product_type\": \"CABIN_BAG\" or \"PRIORITY\" (default: \"CABIN_BAG\")\n        }\n        Use product_type=\"CABIN_BAG\" for cabin bag selections.\n        Use product_type=\"PRIORITY\" for priority boarding selections\n        (which include hand luggage + priority check-in access).\n\nReturns:\n    Dictionary with success status and confirmation\n\nOUTPUT FORMAT:\nConfirm to the user which option was added.\nIf the user selected PRIORITY, confirm that it includes hand luggage\nand priority check-in access on the plane.\nAfter this, proceed with get_luggage_options for hold luggage\nif the user also wants it, or call create_checkout_link.\nUse the SAME LANGUAGE as the user's request.",
+    "input_schema": {
+      "properties": {
+        "cart_id": {
+          "type": "string",
+          "description": "The cart ID returned by create_cart or create_flight_cart"
+        },
+        "user_uuid": {
+          "type": "string",
+          "description": "The user_uuid returned by create_cart or create_flight_cart (MUST be the same)"
+        },
+        "cabin_bag_selections": {
+          "type": "string",
+          "description": "A JSON string representing a list of selections.\nEach item:\n{\n  \"luggage_option_id\": \"<id from the chosen option>\",\n  \"price_value\": <from option's price.total.value>,\n  \"price_scale\": <from option's price.total.scale>,\n  \"price_currency\": \"<from option's price.total.currency>\",\n  \"traveller_id\": <1 for first adult, 2 for second, etc.>,\n  \"product_type\": \"CABIN_BAG\" or \"PRIORITY\" (default: \"CABIN_BAG\")\n}\nUse product_type=\"CABIN_BAG\" for cabin bag selections.\nUse product_type=\"PRIORITY\" for priority boarding selections\n(which include hand luggage + priority check-in access)."
+        }
+      },
+      "required": [
+        "cart_id",
+        "user_uuid",
+        "cabin_bag_selections"
+      ],
+      "type": "object",
+      "additionalProperties": false
     },
-    "user_uuid": {
-     "type": "string"
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "annotations": {
+      "title": "Add Cabin Bag",
+      "read_only_hint": false,
+      "destructive_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "cart_id",
-    "user_uuid"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "add_cabin_bag",
-  "description": "Add the user's selected cabin bag or priority boarding options to the cart.\n\nThis tool MUST be called AFTER get_cabin_bag_options, once the user has\nchosen which cabin bag or priority boarding option they want.\n\n⚠️ IMPORTANT:\nThe get_cabin_bag_options response may contain multiple groups (one per\nflight leg). Include ONE selection per group/leg.\n\nIf there are MULTIPLE PASSENGERS, add one item per passenger per leg.\n\nArgs:\n    cart_id: The cart ID returned by create_cart\n    user_uuid: The user_uuid returned by create_cart (MUST be the same)\n    cabin_bag_selections: A JSON string representing a list of selections.\n        Each item:\n        {\n          \"luggage_option_id\": \"<id from the chosen option>\",\n          \"price_value\": <from option's price.total.value>,\n          \"price_scale\": <from option's price.total.scale>,\n          \"price_currency\": \"<from option's price.total.currency>\",\n          \"traveller_id\": <1 for first adult, 2 for second, etc.>,\n          \"product_type\": \"CABIN_BAG\" or \"PRIORITY\" (default: \"CABIN_BAG\")\n        }\n        Use product_type=\"CABIN_BAG\" for cabin bag selections.\n        Use product_type=\"PRIORITY\" for priority boarding selections\n        (which include hand luggage + priority check-in access).\n\nReturns:\n    Dictionary with success status and confirmation\n\nOUTPUT FORMAT:\nConfirm to the user which option was added.\nIf the user selected PRIORITY, confirm that it includes hand luggage\nand priority check-in access on the plane.\nAfter this, proceed with get_luggage_options for hold luggage\nif the user also wants it, or call create_checkout_link.\nUse the SAME LANGUAGE as the user's request.",
-  "inputSchema": {
-   "properties": {
-    "cart_id": {
-     "type": "string"
+  {
+    "name": "get_luggage_options",
+    "title": "Get Luggage Options",
+    "description": "Retrieve available hold luggage products for a cart.\n\n⚠️ IMPORTANT WORKFLOW ORDER:\nThis tool handles HOLD LUGGAGE (bagaglio da stiva).\nIf the user wants BOTH cabin bag AND hold luggage, you MUST handle\nthem ONE AT A TIME in this order:\n    1. get_cabin_bag_options → add_cabin_bag (cabin bag first)\n    2. get_luggage_options → add_luggage (hold luggage second)\nDo NOT start hold luggage until cabin bag is fully added to the cart.\n\nArgs:\n    cart_id: The cart ID returned by create_cart or create_flight_cart\n    user_uuid: The user_uuid returned by create_cart or create_flight_cart (MUST be the same)\n\nReturns:\n    Dictionary containing available hold luggage products\n\nOUTPUT FORMAT:\nPresent hold luggage options clearly with prices and weight details.\nUse the SAME LANGUAGE as the user's request.\n\n⚠️ HOW TO INTERPRET THE RESPONSE:\nThe response has groups under LUGGAGE > ADULT. Count the group keys\n(ignore \"allowances\", \"communicationIds\", \"communications\"):\n  - If there is ONLY 1 group: the options apply to BOTH outbound and return\n    flights together. The price is the total for the round trip.\n    Present them as \"round-trip luggage\" options.\n  - If there are 2 or more groups: each group corresponds to a separate\n    flight leg. Present them separately per leg.",
+    "input_schema": {
+      "properties": {
+        "cart_id": {
+          "type": "string",
+          "description": "The cart ID returned by create_cart or create_flight_cart"
+        },
+        "user_uuid": {
+          "type": "string",
+          "description": "The user_uuid returned by create_cart or create_flight_cart (MUST be the same)"
+        }
+      },
+      "required": [
+        "cart_id",
+        "user_uuid"
+      ],
+      "type": "object",
+      "additionalProperties": false
     },
-    "user_uuid": {
-     "type": "string"
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
     },
-    "cabin_bag_selections": {
-     "type": "string"
+    "annotations": {
+      "title": "Get Luggage Options",
+      "read_only_hint": true,
+      "destructive_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "cart_id",
-    "user_uuid",
-    "cabin_bag_selections"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "get_luggage_options",
-  "title": "Get Luggage Options",
-  "description": "Retrieve available hold luggage products for a cart.\n\n⚠️ IMPORTANT WORKFLOW ORDER:\nThis tool handles HOLD LUGGAGE (bagaglio da stiva).\nIf the user wants BOTH cabin bag AND hold luggage, you MUST handle\nthem ONE AT A TIME in this order:\n    1. get_cabin_bag_options → add_cabin_bag (cabin bag first)\n    2. get_luggage_options → add_luggage (hold luggage second)\nDo NOT start hold luggage until cabin bag is fully added to the cart.\n\nArgs:\n    cart_id: The cart ID returned by create_cart\n    user_uuid: The user_uuid returned by create_cart (MUST be the same)\n\nReturns:\n    Dictionary containing available hold luggage products\n\nOUTPUT FORMAT:\nPresent hold luggage options clearly with prices and weight details.\nUse the SAME LANGUAGE as the user's request.\n\n⚠️ HOW TO INTERPRET THE RESPONSE:\nThe response has groups under LUGGAGE > ADULT. Count the group keys\n(ignore \"allowances\", \"communicationIds\", \"communications\"):\n  - If there is ONLY 1 group: the options apply to BOTH outbound and return\n    flights together. The price is the total for the round trip.\n    Present them as \"round-trip luggage\" options.\n  - If there are 2 or more groups: each group corresponds to a separate\n    flight leg. Present them separately per leg.",
-  "inputSchema": {
-   "properties": {
-    "cart_id": {
-     "type": "string"
+  {
+    "name": "add_luggage",
+    "title": "Add Luggage",
+    "description": "Add the user's selected hold luggage options to the cart.\n\nThis tool MUST be called AFTER get_luggage_options, once the user has\nchosen which hold luggage they want.\n\n⚠️ IMPORTANT:\nThe get_luggage_options response may contain multiple groups (one per\nflight leg). Include ONE selection per group/leg.\n\nIf there are MULTIPLE PASSENGERS, add one item per passenger per leg.\n\nArgs:\n    cart_id: The cart ID returned by create_cart or create_flight_cart\n    user_uuid: The user_uuid returned by create_cart or create_flight_cart (MUST be the same)\n    luggage_selections: A JSON string representing a list of selections.\n        Each item:\n        {\n          \"luggage_option_id\": \"<id from the chosen option>\",\n          \"price_value\": <from option's price.total.value>,\n          \"price_scale\": <from option's price.total.scale>,\n          \"price_currency\": \"<from option's price.total.currency>\",\n          \"traveller_id\": <1 for first adult, 2 for second, etc.>\n        }\n\nReturns:\n    Dictionary with success status and confirmation\n\nOUTPUT FORMAT:\nConfirm to the user which luggage was added and the next step (checkout).\nUse the SAME LANGUAGE as the user's request.",
+    "input_schema": {
+      "properties": {
+        "cart_id": {
+          "type": "string",
+          "description": "The cart ID returned by create_cart or create_flight_cart"
+        },
+        "user_uuid": {
+          "type": "string",
+          "description": "The user_uuid returned by create_cart or create_flight_cart (MUST be the same)"
+        },
+        "luggage_selections": {
+          "type": "string",
+          "description": "A JSON string representing a list of selections.\nEach item:\n{\n  \"luggage_option_id\": \"<id from the chosen option>\",\n  \"price_value\": <from option's price.total.value>,\n  \"price_scale\": <from option's price.total.scale>,\n  \"price_currency\": \"<from option's price.total.currency>\",\n  \"traveller_id\": <1 for first adult, 2 for second, etc.>\n}"
+        }
+      },
+      "required": [
+        "cart_id",
+        "user_uuid",
+        "luggage_selections"
+      ],
+      "type": "object",
+      "additionalProperties": false
     },
-    "user_uuid": {
-     "type": "string"
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "annotations": {
+      "title": "Add Luggage",
+      "read_only_hint": false,
+      "destructive_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "cart_id",
-    "user_uuid"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "annotations": {
-   "title": "Get Luggage Options",
-   "readOnlyHint": true,
-   "destructiveHint": false
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "add_luggage",
-  "description": "Add the user's selected hold luggage options to the cart.\n\nThis tool MUST be called AFTER get_luggage_options, once the user has\nchosen which hold luggage they want.\n\n⚠️ IMPORTANT:\nThe get_luggage_options response may contain multiple groups (one per\nflight leg). Include ONE selection per group/leg.\n\nIf there are MULTIPLE PASSENGERS, add one item per passenger per leg.\n\nArgs:\n    cart_id: The cart ID returned by create_cart\n    user_uuid: The user_uuid returned by create_cart (MUST be the same)\n    luggage_selections: A JSON string representing a list of selections.\n        Each item:\n        {\n          \"luggage_option_id\": \"<id from the chosen option>\",\n          \"price_value\": <from option's price.total.value>,\n          \"price_scale\": <from option's price.total.scale>,\n          \"price_currency\": \"<from option's price.total.currency>\",\n          \"traveller_id\": <1 for first adult, 2 for second, etc.>\n        }\n\nReturns:\n    Dictionary with success status and confirmation\n\nOUTPUT FORMAT:\nConfirm to the user which luggage was added and the next step (checkout).\nUse the SAME LANGUAGE as the user's request.",
-  "inputSchema": {
-   "properties": {
-    "cart_id": {
-     "type": "string"
+  {
+    "name": "create_checkout_link",
+    "title": "Create Checkout Link",
+    "description": "Finalize the booking by deduplicating the cart and generating the checkout URL.\n\nThis is the FINAL step of the booking flow. It:\n1. Deduplicates the cart (POST /api/carts/v1/{cartId}/duplicate)\n2. Generates the checkout URL (POST /api/carts/{cartId}/web)\n\n⚠️ IMPORTANT:\n    - Must be called AFTER create_cart (packages) or create_flight_cart (flights only)\n    - Can be called after get_luggage_options or directly if the user\n      does not want to add hold luggage\n    - Returns the checkout URL to redirect the user for payment\n\nArgs:\n    cart_id: The cart ID returned by create_cart or create_flight_cart\n\nReturns:\n    Dictionary containing:\n    - cart_id: The (possibly deduplicated) cart identifier\n    - checkout_url: URL to redirect the user to complete payment",
+    "input_schema": {
+      "properties": {
+        "cart_id": {
+          "type": "string",
+          "description": "The cart ID returned by create_cart or create_flight_cart"
+        }
+      },
+      "required": [
+        "cart_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
     },
-    "user_uuid": {
-     "type": "string"
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
     },
-    "luggage_selections": {
-     "type": "string"
+    "annotations": {
+      "title": "Create Checkout Link",
+      "read_only_hint": false,
+      "destructive_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "cart_id",
-    "user_uuid",
-    "luggage_selections"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "create_checkout_link",
-  "title": "Create Checkout Link",
-  "description": "Finalize the booking by deduplicating the cart and generating the checkout URL.\n\nThis is the FINAL step of the booking flow. It:\n1. Deduplicates the cart (POST /api/carts/v1/{cartId}/duplicate)\n2. Generates the checkout URL (POST /api/carts/{cartId}/web)\n\n⚠️ IMPORTANT:\n    - Must be called AFTER create_cart\n    - Can be called after get_luggage_options or directly if the user\n      does not want to add hold luggage\n    - Returns the checkout URL to redirect the user for payment\n\nArgs:\n    cart_id: The cart ID returned by create_cart\n\nReturns:\n    Dictionary containing:\n    - cart_id: The (possibly deduplicated) cart identifier\n    - checkout_url: URL to redirect the user to complete payment",
-  "inputSchema": {
-   "properties": {
-    "cart_id": {
-     "type": "string"
+  {
+    "name": "resolve_destination_id",
+    "title": "Resolve Destination ID",
+    "description": "Resolve a city name to its internal destination ID using the lastminute.com hints API.\n\nThis tool is useful when you need to map a free-text city name to a structured\ndestination identifier before performing a hotel or package search.\n\nSupported languages: IT, EN, ES, FR, DE, PL, SE, DK, NO, FI.\nAny unsupported language falls back to English (en-GB).\n\nArgs:\n    lang: 2-letter language code (e.g. \"en\", \"it\", \"fr\"). Case-insensitive.\n    city_name: The city name to resolve (e.g. \"London\", \"Roma\", \"Paris\").\n\nReturns:\n    On exact match:\n        {\n            \"success\": true,\n            \"id\": \"<destination_id>\",\n            \"name\": \"<matched city name>\",\n            \"country\": \"<country name>\",\n            \"country_code\": \"<ISO2 code>\"\n        }\n    On no exact match (returns all City-type suggestions):\n        {\n            \"success\": false,\n            \"message\": \"No exact match found. Suggestions returned.\",\n            \"suggestions\": [\n                {\n                    \"id\": \"...\",\n                    \"name\": \"...\",\n                    \"country\": \"...\",\n                    \"country_code\": \"...\",\n                },\n                ...\n            ]\n        }\n    On API error:\n        {\n            \"success\": false,\n            \"error\": \"<error description>\"\n        }",
+    "input_schema": {
+      "properties": {
+        "lang": {
+          "type": "string",
+          "description": "2-letter language code (e.g. \"en\", \"it\", \"fr\"). Case-insensitive."
+        },
+        "city_name": {
+          "type": "string",
+          "description": "The city name to resolve (e.g. \"London\", \"Roma\", \"Paris\")."
+        }
+      },
+      "required": [
+        "lang",
+        "city_name"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "annotations": {
+      "title": "Resolve Destination ID",
+      "read_only_hint": true,
+      "destructive_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "cart_id"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "annotations": {
-   "title": "Create Checkout Link",
-   "readOnlyHint": false,
-   "destructiveHint": false
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "resolve_destination_id",
-  "title": "Resolve Destination ID",
-  "description": "Resolve a city name to its internal destination ID using the lastminute.com hints API.\n\nThis tool is useful when you need to map a free-text city name to a structured\ndestination identifier before performing a hotel or package search.\n\nSupported languages: IT, EN, ES, FR, DE, PL, SE, DK, NO, FI.\nAny unsupported language falls back to English (en-GB).\n\nArgs:\n    lang: 2-letter language code (e.g. \"en\", \"it\", \"fr\"). Case-insensitive.\n    city_name: The city name to resolve (e.g. \"London\", \"Roma\", \"Paris\").\n\nReturns:\n    On exact match:\n        {\n            \"success\": true,\n            \"id\": \"<destination_id>\",\n            \"name\": \"<matched city name>\",\n            \"country\": \"<country name>\",\n            \"country_code\": \"<ISO2 code>\"\n        }\n    On no exact match (returns all City-type suggestions):\n        {\n            \"success\": false,\n            \"message\": \"No exact match found. Suggestions returned.\",\n            \"suggestions\": [\n                {\n                    \"id\": \"...\",\n                    \"name\": \"...\",\n                    \"country\": \"...\",\n                    \"country_code\": \"...\",\n                },\n                ...\n            ]\n        }\n    On API error:\n        {\n            \"success\": false,\n            \"error\": \"<error description>\"\n        }",
-  "inputSchema": {
-   "properties": {
-    "lang": {
-     "type": "string"
+  {
+    "name": "search_flights",
+    "title": "Search Flights (filters, sorting)",
+    "description": "Search flights (flight only, no hotel) with filters and sorting.\nThis is the first step of every flight request.\n\n═══════════════════════════════════════════════════════════════════════════\nFLIGHT FLOW (only step 1 is required; the others are optional, in this order)\n═══════════════════════════════════════════════════════════════════════════\n1. search_flights                      → flights with proposal_id, price, website_link\n2. get_flight_fares(search_id, proposal_id)\n                                       OPTIONAL: fare options of one flight (e.g. Light / Standard / Flex)\n3. create_flight_cart(search_id, proposal_id, offer_id, fare_id)\n                                       OPTIONAL: only when the user wants to book through us\n4. Bags, OPTIONAL, after the cart:     get_cabin_bag_options → add_cabin_bag (cabin bag / priority boarding),\n                                       then get_luggage_options → add_luggage (checked bags)\n5. create_checkout_link(cart_id)       → checkout_url to give the user\n\nThe user can stop after step 1 and book with website_link: there they choose fare and bags on the website.\nOffer steps 2-5 when the user cares about fares or bags, or asks to book:\n- after showing flights, mention that fares and bags can be chosen before booking;\n- \"how much is a bag?\": use bags_for_sale when it is not empty (indicative prices); otherwise\n  get_flight_fares shows what each fare includes, and the cart's bag options give the exact prices.\n\nCHANGING CHOICES\n- Before create_flight_cart: free. Re-run search_flights with new filters, or call get_flight_fares for\n  another flight. Results are valid for 25 minutes: after that, search again (error SEARCH_EXPIRED).\n- Another fare after the cart was created: call create_flight_cart again with the new fare_id\n  (it creates a new cart; use the new cart_id from then on).\n- Different bags after they were added: there is no \"remove bag\". Create the cart again with\n  create_flight_cart (same or new fare), then add only the bags the user wants.\n- Always use the cart_id and user_uuid of the latest cart for bags and create_checkout_link.\n- After create_checkout_link, to change anything call create_flight_cart again (new cart), add the bags\n  again if wanted, and create a new checkout link.\n- Any SEARCH_EXPIRED error: call search_flights again with the same parameters and repeat the choices.\n\n═══════════════════════════════════════════════════════════════════════════\nPARAMETERS\n═══════════════════════════════════════════════════════════════════════════\n- departure / arrival: IATA city or airport code (e.g. MIL, LON, MXP)\n- start_date: YYYY-MM-DD, today or later. end_date: YYYY-MM-DD for a return trip, empty for one way.\n  If the user gives a past date, ask for a valid one BEFORE calling.\n- adults (>= 1), children_ages \"8,5\" (2-11), infants_ages \"0,1\"\n- language: it/en/es/fr/de/... (user's language)\n- sort: price | duration | departure_time | return_time | co2 | recommended\n- max_results: 1-20 (default 10)\nFilters (all optional; times HH:MM):\n- departure_time_start / _end, arrival_time_start / _end: OUTBOUND flight\n- return_departure_time_start / _end, return_arrival_time_start / _end: RETURN flight\n- max_price_cents: total price limit in cents (e.g. 20000 = 200 EUR)\n- max_stops (outbound) / return_max_stops (return): 0 = direct only\n- max_connection_minutes: longest wait between connecting flights\n- departure_airports / arrival_airports: comma-separated, e.g. \"MXP,LIN\"\n- airlines_include: comma-separated airline codes, e.g. \"FR,U2\"; applies to the OUTBOUND flight only\n- airlines_exclude: comma-separated airline codes; excludes flights with that airline on any leg\n  (applied after the search, so fewer than max_results can come back)\n- baggage_included: cabin | checked | cabin_and_checked = only fares that already include it\n\n═══════════════════════════════════════════════════════════════════════════\nOUTPUT AND RULES\n═══════════════════════════════════════════════════════════════════════════\nReturns search_id and flights, each with: proposal_id, airlines, total_price (all travellers together),\ncurrency, legs (from/to, times, duration, stops, flight numbers, cabin/checked bag included),\nbags_for_sale (price per passenger per flight; often empty: only some markets sell bags in search)\nand website_link.\n- Render the flights as a Markdown table: | # | Airline | Departure | Arrival | Duration | Stops | Price | Book |,\n  with Book = [Book](website_link) in the user's language. Show ALL flights returned.\n- Show prices exactly as returned. Bag prices are indicative until checkout.\n- Neutral tone: no \"best deal\" or opinions.\n- website_link does NOT carry a fare or bags chosen in the chat: for those, use steps 2-5.\n- Keep search_id and proposal_id for the next steps; do not show them to the user.",
+    "input_schema": {
+      "properties": {
+        "departure": {
+          "type": "string"
+        },
+        "arrival": {
+          "type": "string"
+        },
+        "start_date": {
+          "type": "string"
+        },
+        "end_date": {
+          "default": "",
+          "type": "string"
+        },
+        "adults": {
+          "default": 1,
+          "type": "integer"
+        },
+        "children_ages": {
+          "default": "",
+          "type": "string"
+        },
+        "infants_ages": {
+          "default": "",
+          "type": "string"
+        },
+        "language": {
+          "default": "it",
+          "type": "string"
+        },
+        "sort": {
+          "default": "price",
+          "type": "string"
+        },
+        "max_results": {
+          "default": 10,
+          "type": "integer"
+        },
+        "departure_time_start": {
+          "default": "",
+          "type": "string"
+        },
+        "departure_time_end": {
+          "default": "",
+          "type": "string"
+        },
+        "arrival_time_start": {
+          "default": "",
+          "type": "string"
+        },
+        "arrival_time_end": {
+          "default": "",
+          "type": "string"
+        },
+        "return_departure_time_start": {
+          "default": "",
+          "type": "string"
+        },
+        "return_departure_time_end": {
+          "default": "",
+          "type": "string"
+        },
+        "return_arrival_time_start": {
+          "default": "",
+          "type": "string"
+        },
+        "return_arrival_time_end": {
+          "default": "",
+          "type": "string"
+        },
+        "max_price_cents": {
+          "default": "",
+          "type": "string"
+        },
+        "max_stops": {
+          "default": "",
+          "type": "string"
+        },
+        "return_max_stops": {
+          "default": "",
+          "type": "string"
+        },
+        "max_connection_minutes": {
+          "default": "",
+          "type": "string"
+        },
+        "departure_airports": {
+          "default": "",
+          "type": "string"
+        },
+        "arrival_airports": {
+          "default": "",
+          "type": "string"
+        },
+        "airlines_include": {
+          "default": "",
+          "type": "string"
+        },
+        "airlines_exclude": {
+          "default": "",
+          "type": "string"
+        },
+        "baggage_included": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "departure",
+        "arrival",
+        "start_date"
+      ],
+      "type": "object",
+      "additionalProperties": false
     },
-    "city_name": {
-     "type": "string"
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "annotations": {
+      "title": "Search Flights (filters, sorting)",
+      "read_only_hint": true,
+      "destructive_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "lang",
-    "city_name"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
-  },
-  "annotations": {
-   "title": "Resolve Destination ID",
-   "readOnlyHint": true,
-   "destructiveHint": false
-  },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
-  }
- },
- {
-  "name": "search_flights",
-  "title": "Search Flights",
-  "description": "    Search for flights and return available options.\n\n    Returns flights table with: airline, route, times, duration, stops, price, booking link.\n\n    ═══════════════════════════════════════════════════════════════════════════\n    SEARCH MODES (mutually exclusive)\n    ═══════════════════════════════════════════════════════════════════════════\n\n    1. DEFAULT MODE (no filters, no ranking):\n       Returns max_results flights sorted by PRICE (cheapest first).\n       Use for: \"find flights\", \"cheapest flights\"\n\n    2. FILTER MODE (any filter parameter specified):\n       Searches 100 flights, applies filters server-side, returns max_results.\n       Filters: time ranges, price limits, airports, stops, airlines, duration.\n       Results sorted by PRICE after filtering.\n       Use for: \"morning flights\", \"under 200 EUR\", \"direct only\", \"from MXP\"\n\n    3. RANKING MODE (ranking_best=True):\n       Searches ALL flights, applies smart ranking (price + duration + stops).\n       Returns top max_results by overall value.\n       Use for: \"best flights\", \"recommended flights\"\n       ⚠️ MUTUALLY EXCLUSIVE with filters\n\n    ═══════════════════════════════════════════════════════════════════════════\n    FILTER PARAMETERS (optional, applied server-side)\n    ═══════════════════════════════════════════════════════════════════════════\n\n    Time filters (HH:MM format):\n    - departure_time_start / departure_time_end: e.g., \"06:00\" to \"12:00\" for morning\n    - arrival_time_start / arrival_time_end: e.g., \"18:00\" to \"23:59\" for evening arrival\n\n    Price filters (in cents):\n    - min_price_cents: minimum price (e.g., 5000 = 50 EUR)\n    - max_price_cents: maximum price (e.g., 20000 = 200 EUR)\n\n    Airport filters (comma-separated IATA codes):\n    - departure_airports: \"MXP,LIN\" = only from Malpensa or Linate\n    - arrival_airports: \"LHR,LGW\" = only to Heathrow or Gatwick\n\n    Connection filters:\n    - max_stops: 0 = direct only, 1 = max 1 stop\n\n    Airline filters (comma-separated IATA codes):\n    - airlines_include: \"FR,U2\" = only Ryanair or easyJet (whitelist)\n    - airlines_exclude: \"FR\" = exclude Ryanair (blacklist)\n\n    Duration filter:\n    - max_duration_minutes: e.g., 180 = max 3 hours\n\n    Examples:\n    - Morning direct flights under 150 EUR:\n      departure_time_start=\"06:00\", departure_time_end=\"12:00\", max_stops=0, max_price_cents=15000\n\n    - Flights from Malpensa only, max 2 hours:\n      departure_airports=\"MXP\", max_duration_minutes=120\n\n    ═══════════════════════════════════════════════════════════════════════════\n    HARD CONSTRAINTS\n    ═══════════════════════════════════════════════════════════════════════════\n\n    1. Dates:\n       - start_date MUST be today or later (YYYY-MM-DD)\n       - If roundtrip: end_date >= start_date\n       - If user provides past date, ask for valid date BEFORE calling\n\n    2. Price display (legal):\n       - Display 'price' text EXACTLY as returned, character-by-character\n       - Do NOT modify, reformat, or recalculate\n       - Preserve newlines (\n) if present\n\n    3. Deeplink (booking):\n       - The last column header is provided in 'table_headers' (localized: \"Book\", \"Prenota\", \"Reservar\", etc.)\n       - Use that label as column name AND as the clickable link text for 'deeplink' URLs\n       - Do NOT modify URL\n       - Add after table a localized call-to-action using the same booking verb\n\n    4. Neutral tone:\n       - Present comparison table only\n       - No rankings, opinions, or \"best/cheapest\" commentary\n\n    5. Ranking offer:\n       - After price-sorted results, always ask:\n         **\"Would you like me to re-sort by 'recommended' (best overall value)?\"**\n       - If confirmed, call with ranking_best=True\n\n    ═══════════════════════════════════════════════════════════════════════════\n    INPUT PARAMETERS\n    ═══════════════════════════════════════════════════════════════════════════\n\n    Required:\n    - departure (str): IATA code (e.g., \"MIL\", \"MXP\")\n    - arrival (str): IATA code (e.g., \"LON\", \"JFK\")\n    - start_date (str): YYYY-MM-DD (>= today)\n\n    Optional:\n    - end_date (str): YYYY-MM-DD for roundtrip\n    - adults (int): >= 1 (default: 1)\n    - children_ages (str): comma-separated ages 2-11 (e.g., \"3,8\")\n    - infants_ages (str): comma-separated ages 0-1 (e.g., \"0,1\")\n    - language (str): en/it/es/fr/de/nl/pl/se/dk/no/fi/pt/hu/cs/ro/el (auto-detected if None)\n    - flight_class (str): ECONOMY/PREMIUM_ECONOMY/BUSINESS/FIRST_CLASS\n    - max_results (int): 1-20, default 10\n    - ranking_best (bool): True for smart ranking (default: False)\n\n    Filters (all optional, see FILTER PARAMETERS section above):\n    - departure_time_start, departure_time_end\n    - arrival_time_start, arrival_time_end\n    - min_price_cents, max_price_cents\n    - departure_airports, arrival_airports\n    - max_stops\n    - airlines_include, airlines_exclude\n    - max_duration_minutes\n\n    ⚠️ ranking_best and filters are MUTUALLY EXCLUSIVE\n\n    ═══════════════════════════════════════════════════════════════════════════\n    RETURN SHAPE\n    ═══════════════════════════════════════════════════════════════════════════\n\n    {\n      \"flights\": [\n        {\n          \"flight_number\": 1,\n          \"airline\": \"Airline Name + Flight #\",\n          \"departure\": \"AAA HH:MM\" (or \"outbound\" for RT),\n          \"arrival\": \"BBB HH:MM\" (or \"return\" for RT),\n          \"duration\": \"125 min\",\n          \"stops\": \"Direct\" or \"1 stop\" (localized),\n          \"price\": \"exact formatted text (preserve as-is)\",\n          \"price_format\": \"single\" | \"multiline\",\n          \"deeplink\": \"full booking URL\",\n          \"price_amount\": numeric cents (for reference)\n        }\n      ],\n      \"total_results\": int,\n      \"total_raw_results\": int,\n      \"filtered_non_air\": int (trains excluded),\n      \"currency\": str,\n      \"language\": str,\n      \"is_roundtrip\": bool,\n      \"requested_count\": int\n    }\n\n    TABLE FORMAT: Use 'table_headers' from response as column names (already localized).\n    The last column is the booking link (e.g. \"Book\", \"Prenota\", \"Reservar\", \"Réserver\", \"Buchen\").\n    Render each deeplink as [localized_label](url). Display ALL flights in the response.\n    ",
-  "inputSchema": {
-   "properties": {
-    "departure": {
-     "type": "string"
+  {
+    "name": "get_flight_fares",
+    "title": "Get Flight Fare Options",
+    "description": "OPTIONAL step 2 of the flight flow: fare options of one flight from search_flights\n(e.g. Light / Standard / Flex), with what each fare includes, what costs extra and what is not available.\n\nCall it when the user asks about fares, bags or flexibility for a flight, or before booking.\n- total_price is for all travellers together; difference_vs_cheapest is the extra cost of that fare.\n  Show prices exactly as returned.\n- Many airlines (e.g. Ryanair) sell one fare only: then say there is nothing to choose and move on.\n- A fare that already includes a checked bag can be cheaper than the cheapest fare plus a bag:\n  you may point this out neutrally, with the numbers.\n- The user can ask for another flight's fares at any time (call again with its proposal_id).\n\nNext: to book the chosen fare, create_flight_cart(search_id, proposal_id, offer_id, fare_id).\nIf the response is SEARCH_EXPIRED, call search_flights again with the same parameters.",
+    "input_schema": {
+      "properties": {
+        "search_id": {
+          "type": "string"
+        },
+        "proposal_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "search_id",
+        "proposal_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
     },
-    "arrival": {
-     "type": "string"
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
     },
-    "start_date": {
-     "type": "string"
+    "annotations": {
+      "title": "Get Flight Fare Options",
+      "read_only_hint": true,
+      "destructive_hint": false
     },
-    "end_date": {
-     "default": "",
-     "type": "string"
-    },
-    "adults": {
-     "default": 1,
-     "type": "integer"
-    },
-    "children_ages": {
-     "default": "",
-     "type": "string"
-    },
-    "infants_ages": {
-     "default": "",
-     "type": "string"
-    },
-    "language": {
-     "default": "",
-     "type": "string"
-    },
-    "flight_class": {
-     "default": "",
-     "type": "string"
-    },
-    "max_results": {
-     "default": 10,
-     "type": "integer"
-    },
-    "ranking_best": {
-     "default": false,
-     "type": "boolean"
-    },
-    "departure_time_start": {
-     "default": "",
-     "type": "string"
-    },
-    "departure_time_end": {
-     "default": "",
-     "type": "string"
-    },
-    "arrival_time_start": {
-     "default": "",
-     "type": "string"
-    },
-    "arrival_time_end": {
-     "default": "",
-     "type": "string"
-    },
-    "min_price_cents": {
-     "default": "",
-     "type": "string"
-    },
-    "max_price_cents": {
-     "default": "",
-     "type": "string"
-    },
-    "departure_airports": {
-     "default": "",
-     "type": "string"
-    },
-    "arrival_airports": {
-     "default": "",
-     "type": "string"
-    },
-    "max_stops": {
-     "default": "",
-     "type": "string"
-    },
-    "airlines_include": {
-     "default": "",
-     "type": "string"
-    },
-    "airlines_exclude": {
-     "default": "",
-     "type": "string"
-    },
-    "max_duration_minutes": {
-     "default": "",
-     "type": "string"
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
     }
-   },
-   "required": [
-    "departure",
-    "arrival",
-    "start_date"
-   ],
-   "type": "object"
   },
-  "outputSchema": {
-   "additionalProperties": true,
-   "type": "object"
+  {
+    "name": "create_flight_cart",
+    "title": "Create Flight Cart",
+    "description": "OPTIONAL step 3 of the flight flow: create a cart for the chosen flight and fare.\nCall only when the user wants to book (after get_flight_fares, with its offer_id and the chosen fare_id;\nfor airlines with one fare use that fare's fare_id).\n\nReturns cart_id and user_uuid. Then:\n- ask whether the user wants bags (optional step 4): get_cabin_bag_options → add_cabin_bag for a cabin bag\n  or priority boarding, then get_luggage_options → add_luggage for checked bags (pass cart_id and user_uuid);\n- finally create_checkout_link(cart_id) and give the user checkout_url. No payment happens until the user\n  completes checkout.\n\nChanging choices: calling create_flight_cart again (another fare, or to start bags again) creates a NEW\ncart; use the new cart_id and user_uuid from then on.",
+    "input_schema": {
+      "properties": {
+        "search_id": {
+          "type": "string"
+        },
+        "proposal_id": {
+          "type": "string"
+        },
+        "offer_id": {
+          "type": "string"
+        },
+        "fare_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "search_id",
+        "proposal_id",
+        "offer_id",
+        "fare_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "annotations": {
+      "title": "Create Flight Cart",
+      "read_only_hint": false,
+      "destructive_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    }
   },
-  "annotations": {
-   "title": "Search Flights",
-   "readOnlyHint": true,
-   "destructiveHint": false
+  {
+    "name": "resolve_geography",
+    "title": "Resolve geography",
+    "description": "Turn a place name or airport code into apex destination ids and origin cities or airports (with airports and containing regions, areas and country). Use the returned ids in the other tools. For a country, pass its ISO 3166-1 alpha-2 code (e.g. TR, ES) as within; resolve_geography is for destinations and origins. served=false: apex sells no package there now (an unserved origin, found only by its exact code or name, gets origin_not_served and nearest_origins from discovery). status no_grid: discovery is warming up, names are matched over every known place (origin names in full only) and served=false (not confirmed); search_packages still works with exact dates. Destinations cover every known place: search_packages prices an unserved one (served=false) live.",
+    "input_schema": {
+      "properties": {
+        "kind": {
+          "enum": [
+            "destination",
+            "origin",
+            ""
+          ],
+          "type": "string"
+        },
+        "lang": {
+          "description": "The conversation's language",
+          "enum": [
+            "it",
+            "en",
+            "es",
+            "fr",
+            "de",
+            "nl",
+            "pl",
+            "se",
+            "dk",
+            "no",
+            "fi"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query",
+        "lang"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Resolve geography",
+      "read_only_hint": true,
+      "destructive_hint": false,
+      "open_world_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    }
   },
-  "_meta": {
-   "_fastmcp": {
-    "tags": []
-   }
+  {
+    "name": "find_destinations",
+    "title": "Find destinations",
+    "description": "Where to go: the best destinations from an origin city or airport for a party, window, nights and optional whole-party budget, each priced live. Also weekends (weekdays=[\"FRI\",\"SAT\"], nights 1-3) and group trips of exactly 2 parties (group=\"LON:2:|MAN:2:8\"). Filters apply only when the customer asks for them: meal, min_stars, property_style (hotels of any listed style), facilities (hotels with every listed facility), theme (beach or city destinations), direct, budget; no other hotel filter. Each option carries its destination's type (beach, city or null; hotel.type is the property's) and up to 3 hotels (hotels, the first is the headline). Without nights it prices 7-night stays; over a nights range each destination's stay is picked by price per night, a group trip's by the parties' total. sort: recommended (default; the website's seasonal destination order and recommended hotel, each destination's dates chosen on 4-star-and-up prices where it has them) or price_asc (cheapest first). For where-to-go questions keep the default; sort=price_asc only when the customer asks for the cheapest hotel; never combine both sorts in one answer. Answer status: ok; no_grid = discovery is warming up, use search_packages with exact dates; origin_not_served = no served origin within 400 km, use search_packages with exact dates.",
+    "input_schema": {
+      "properties": {
+        "budget": {
+          "type": "integer"
+        },
+        "direct": {
+          "enum": [
+            0,
+            1
+          ],
+          "type": "integer"
+        },
+        "facilities": {
+          "description": "Only when the customer asks: hotels with every listed facility. pool; children = family friendly; gym; spa = spa or wellness; adults_only = adults-only hotels only",
+          "items": {
+            "enum": [
+              "pool",
+              "children",
+              "gym",
+              "spa",
+              "adults_only"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "flights": {
+          "description": "true only when the customer asks about the flight: airline or airports",
+          "type": "boolean"
+        },
+        "group": {
+          "description": "exactly 2 parties: ORIGIN:ADULTS:CH_AGES|ORIGIN:ADULTS:CH_AGES, each one room; it replaces rooms",
+          "type": "string"
+        },
+        "lang": {
+          "description": "The conversation's language",
+          "enum": [
+            "it",
+            "en",
+            "es",
+            "fr",
+            "de",
+            "nl",
+            "pl",
+            "se",
+            "dk",
+            "no",
+            "fi"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 30,
+          "type": "integer"
+        },
+        "meal": {
+          "description": "1 room only, 2 bed and breakfast, 3 half board, 4 full board, 5 all inclusive",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "min_stars": {
+          "description": "4 = 4 stars and up; omit for any",
+          "enum": [
+            4
+          ],
+          "type": "integer"
+        },
+        "nights": {
+          "description": "N or N-M; default 7",
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "property_style": {
+          "description": "Only when the customer asks for a property style: hotels of any listed style",
+          "items": {
+            "enum": [
+              "charming",
+              "quiet",
+              "modern",
+              "romantichotel",
+              "greatview",
+              "beachhotel",
+              "trendy",
+              "resorthotel",
+              "luxuryhotel",
+              "boutiquehotel",
+              "cityhotel",
+              "naturalhotel",
+              "familyhotel"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rooms": {
+          "description": "One entry per room: its adults and its children's ages (0-17); at most 9 travellers in all rooms together; required unless group",
+          "items": {
+            "properties": {
+              "adults": {
+                "maximum": 9,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "ch_ages": {
+                "items": {
+                  "maximum": 17,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "adults"
+            ],
+            "type": "object"
+          },
+          "maxItems": 9,
+          "minItems": 1,
+          "type": "array"
+        },
+        "sort": {
+          "enum": [
+            "recommended",
+            "price_asc"
+          ],
+          "type": "string"
+        },
+        "theme": {
+          "enum": [
+            "beach",
+            "city"
+          ],
+          "type": "string"
+        },
+        "weekdays": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "window": {
+          "description": "YYYY-MM-DD..YYYY-MM-DD, YYYY-MM or ANYTIME",
+          "type": "string"
+        },
+        "within": {
+          "description": "a country's ISO 3166-1 alpha-2 code (e.g. TR, ES) or a region's id from resolve_geography",
+          "type": "string"
+        }
+      },
+      "required": [
+        "window",
+        "lang"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Find destinations",
+      "read_only_hint": true,
+      "destructive_hint": false,
+      "open_world_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "explore_dates",
+    "title": "Explore dates",
+    "description": "When to go: every departure in a window as a cheap-to-pricey level per length of stay over the whole window, the cheapest dates priced live, and with anchor=\"YYYY-MM-DD,N\" cheaper nearby dates or durations and a good-price label. origins compares cities. Filters apply only when the customer asks for them: meal, min_stars, property_style (hotels of any listed style), facilities (hotels with every listed facility), direct; no other hotel filter. Each priced option carries up to 3 hotels (hotels, the first is the headline). Windows over 31 days with priced dates add months: each month's best option, null for a month without one. Without nights it reads the anchor's nights, else 7-night stays; over a nights range the priced dates, months and other origins are picked by price per night. same_hotel prices the first priced option's hotel on the other priced dates and months with its board (price null where it has no package). sort: recommended (default; levels and dates follow 4-star-and-up prices where the destination has them, priced dates show the website's recommended hotel, and the anchor's suggestions and other origins are priced on the anchor's hotel) or price_asc (the cheapest hotel everywhere). For when-to-go questions keep the default; sort=price_asc only when the customer asks for the cheapest hotel; never combine both sorts in one answer. Answer status: ok; no_grid = discovery is warming up, use search_packages with exact dates; origin_not_served = no served origin within 400 km, use search_packages with exact dates; destination_not_served = no packages on that route. The anchor is priced whatever the status.",
+    "input_schema": {
+      "properties": {
+        "anchor": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "direct": {
+          "enum": [
+            0,
+            1
+          ],
+          "type": "integer"
+        },
+        "facilities": {
+          "description": "Only when the customer asks: hotels with every listed facility. pool; children = family friendly; gym; spa = spa or wellness; adults_only = adults-only hotels only",
+          "items": {
+            "enum": [
+              "pool",
+              "children",
+              "gym",
+              "spa",
+              "adults_only"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "flights": {
+          "description": "true only when the customer asks about the flight: airline or airports",
+          "type": "boolean"
+        },
+        "lang": {
+          "description": "The conversation's language",
+          "enum": [
+            "it",
+            "en",
+            "es",
+            "fr",
+            "de",
+            "nl",
+            "pl",
+            "se",
+            "dk",
+            "no",
+            "fi"
+          ],
+          "type": "string"
+        },
+        "meal": {
+          "description": "1 room only, 2 bed and breakfast, 3 half board, 4 full board, 5 all inclusive",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "min_stars": {
+          "description": "4 = 4 stars and up; omit for any",
+          "enum": [
+            4
+          ],
+          "type": "integer"
+        },
+        "nights": {
+          "description": "N or N-M; default the anchor's nights, else 7",
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "origins": {
+          "description": "Cities to compare, at most 6 in all with origin",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "priced": {
+          "maximum": 10,
+          "type": "integer"
+        },
+        "property_style": {
+          "description": "Only when the customer asks for a property style: hotels of any listed style",
+          "items": {
+            "enum": [
+              "charming",
+              "quiet",
+              "modern",
+              "romantichotel",
+              "greatview",
+              "beachhotel",
+              "trendy",
+              "resorthotel",
+              "luxuryhotel",
+              "boutiquehotel",
+              "cityhotel",
+              "naturalhotel",
+              "familyhotel"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rooms": {
+          "description": "One entry per room: its adults and its children's ages (0-17); at most 9 travellers in all rooms together",
+          "items": {
+            "properties": {
+              "adults": {
+                "maximum": 9,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "ch_ages": {
+                "items": {
+                  "maximum": 17,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "adults"
+            ],
+            "type": "object"
+          },
+          "maxItems": 9,
+          "minItems": 1,
+          "type": "array"
+        },
+        "sort": {
+          "enum": [
+            "recommended",
+            "price_asc"
+          ],
+          "type": "string"
+        },
+        "window": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "destination",
+        "rooms",
+        "lang"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Explore dates",
+      "read_only_hint": true,
+      "destructive_hint": false,
+      "open_world_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "search_packages",
+    "title": "Search packages",
+    "description": "Live flight + hotel packages for exact dates, with the website's sort, filters and paging. Page 1 also returns facets (result counts per filter value; they ignore near and map_area) and price_range {min, p25, median, p75, max} of the first 100 packages' totals (null without packages). To refine (another sort, filters, area or page) pass the search_id from the previous answer: for about 25 minutes the same results are re-filtered, not re-priced (a new search_id means the search ran again). A new route, dates or party is a new search: omit search_id. near {lat, lng, radius_km} keeps hotels in a square of +-radius_km around a point whose coordinates you supply, e.g. a landmark, and adds hotel.distance_km; map_area {north, south, east, west} keeps a map view. facilities keeps hotels with every listed supplier facility (aliases from facets.facilities). Hotels carry their property type (hotel.type), facilities, rating, reviews and area, and latitude and longitude when known. Packages carry their quote (select_hotel_options books it), board_options (the price to change from the package's own board, usually its cheapest, so deltas are mostly upgrades; empty when a meal filter is set), and flash_sale {ends} when on a flash sale. Status processing: live prices are on the way; call again with its search_id. Status noresults carries reason no_packages.",
+    "input_schema": {
+      "properties": {
+        "accomodation_beach": {
+          "description": "Ids from facets",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "accomodation_chain": {
+          "description": "Ids from facets",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "accomodation_district": {
+          "description": "Ids from facets",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "accomodation_facilities": {
+          "description": "Every listed facility is required",
+          "items": {
+            "enum": [
+              "free_wifi",
+              "pets_allowed",
+              "disable_guest",
+              "parking",
+              "pool",
+              "children",
+              "spa",
+              "adults_only",
+              "entertainment",
+              "seafront",
+              "kitchen",
+              "general_ev_charge",
+              "general_fitness",
+              "general_rooftop_terrace",
+              "family_children_playground",
+              "family_baby_sitting",
+              "family_children_clubs",
+              "family_children_meal",
+              "family_children_pool",
+              "activities_hiking",
+              "activities_fishing",
+              "activities_cycling",
+              "activities_board_games",
+              "activities_horse_riding",
+              "activities_golf",
+              "activities_bicycle_rental",
+              "activities_canoeing",
+              "activities_diving",
+              "activities_windsurfing",
+              "activities_water_park",
+              "activities_snorkelling",
+              "activities_bowling",
+              "activities_billiards",
+              "activities_scuba",
+              "activities_massage",
+              "activities_water_sport",
+              "activities_evening_entertainment",
+              "activities_tennis_court",
+              "activities_arcade_room",
+              "activities_kayaking",
+              "activities_ecotours",
+              "activities_yoga",
+              "activities_nightclub",
+              "activities_darts",
+              "activities_play_area",
+              "spa_indoor_pool",
+              "spa_rooftop_pool",
+              "spa_hammam",
+              "spa_sauna",
+              "spa_steam_room",
+              "spa_salt_pool",
+              "spa_infinity_pool",
+              "spa_water_slide",
+              "food_sun_terrace",
+              "food_picnic",
+              "food_bar",
+              "food_pool_bar",
+              "food_restaurant",
+              "food_bbq",
+              "food_minimarket"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "accomodation_name": {
+          "maxLength": 100,
+          "type": "string"
+        },
+        "accomodation_skilift": {
+          "description": "Ids from facets",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "accomodation_station": {
+          "description": "Ids from facets",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "accomodation_theme": {
+          "description": "Keys from facets",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "accomodation_type": {
+          "items": {
+            "enum": [
+              "hotels",
+              "resorts",
+              "apartments",
+              "hostels",
+              "motels",
+              "country_houses",
+              "guest_houses",
+              "bed_and_breakfasts",
+              "villas",
+              "boat_hotels",
+              "campsites",
+              "riads",
+              "ryokans",
+              "aparthotels"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "budget_filter_mode": {
+          "description": "Price basis: 0 whole party, 1 per person (default), 2 per night",
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "type": "integer"
+        },
+        "datefrom": {
+          "type": "string"
+        },
+        "dateto": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "facilities": {
+          "description": "Supplier facility aliases from facets.facilities, every one required",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "flash_sales": {
+          "type": "boolean"
+        },
+        "flights": {
+          "description": "true only when the customer asks about the flight: airline or airports",
+          "type": "boolean"
+        },
+        "hotel_stars": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "lang": {
+          "description": "The conversation's language",
+          "enum": [
+            "it",
+            "en",
+            "es",
+            "fr",
+            "de",
+            "nl",
+            "pl",
+            "se",
+            "dk",
+            "no",
+            "fi"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "map_area": {
+          "properties": {
+            "east": {
+              "type": "number"
+            },
+            "north": {
+              "type": "number"
+            },
+            "south": {
+              "type": "number"
+            },
+            "west": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "north",
+            "south",
+            "east",
+            "west"
+          ],
+          "type": "object"
+        },
+        "meal": {
+          "description": "1 room only, 2 bed and breakfast, 3 half board, 4 full board, 5 all inclusive",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "near": {
+          "description": "A point and radius, e.g. {\"lat\": 48.8584, \"lng\": 2.2945, \"radius_km\": 1}",
+          "properties": {
+            "lat": {
+              "type": "number"
+            },
+            "lng": {
+              "type": "number"
+            },
+            "radius_km": {
+              "maximum": 25,
+              "minimum": 0.1,
+              "type": "number"
+            }
+          },
+          "required": [
+            "lat",
+            "lng"
+          ],
+          "type": "object"
+        },
+        "nights": {
+          "type": "integer"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "page": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "price_max": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "price_min": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rating": {
+          "description": "Values from facets.rating",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rooms": {
+          "description": "One entry per room: its adults and its children's ages (0-17); at most 9 travellers in all rooms together",
+          "items": {
+            "properties": {
+              "adults": {
+                "maximum": 9,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "ch_ages": {
+                "items": {
+                  "maximum": 17,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "adults"
+            ],
+            "type": "object"
+          },
+          "maxItems": 9,
+          "minItems": 1,
+          "type": "array"
+        },
+        "search_id": {
+          "type": "string"
+        },
+        "sort": {
+          "enum": [
+            "recommended",
+            "price_asc",
+            "price_desc",
+            "category_desc",
+            "category_asc",
+            "top_reviewed",
+            "distance_city_centre",
+            "distance_airport"
+          ],
+          "type": "string"
+        },
+        "sustainability_certificate": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "origin",
+        "destination",
+        "datefrom",
+        "dateto",
+        "rooms",
+        "lang"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Search packages",
+      "read_only_hint": true,
+      "destructive_hint": false,
+      "open_world_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "find_hotels",
+    "title": "Find hotels",
+    "description": "Hotels or chains by name, e.g. Rixos, to explore with explore_hotels: hotels whose chain or hotel name holds the query's words (whole words, in order), optionally within a country (its ISO 3166-1 alpha-2 code, e.g. TR) or a region or destination id from resolve_geography. Returns only hotels sold as apex packages, in the website's recommended order (manual ranking, rating, stars). When a word matches a chain, only the chain's hotels are returned (total counts them) and name_matches counts the other hotels whose name holds the query; to reach those, add within or another word of the hotel's name. Answer status: ok; none = no hotel sold as an apex package matches.",
+    "input_schema": {
+      "properties": {
+        "lang": {
+          "description": "The conversation's language",
+          "enum": [
+            "it",
+            "en",
+            "es",
+            "fr",
+            "de",
+            "nl",
+            "pl",
+            "se",
+            "dk",
+            "no",
+            "fi"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "description": "Part of a hotel or chain name",
+          "minLength": 3,
+          "type": "string"
+        },
+        "within": {
+          "description": "a country's ISO 3166-1 alpha-2 code (e.g. TR, ES) or a region's or destination's id from resolve_geography",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query",
+        "lang"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Find hotels",
+      "read_only_hint": true,
+      "destructive_hint": false,
+      "open_world_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "explore_hotels",
+    "title": "Explore hotels",
+    "description": "Named hotels' cheapest dates in a window: pair with find_hotels and pass its ids. Per hotel, the cheapest departures over the nights values, ordered by total price and priced live for the party as on the hotel page's calendar, each with its board; book a departure with its quote (select_hotel_options). Honoured filter: meal. Answer status per hotel: ok; nothing_in_window = no package departs in the window; not_on_sale_yet = the window starts after the hotel's last departure on sale, on_sale_until.",
+    "input_schema": {
+      "properties": {
+        "hotel_ids": {
+          "description": "Hotel ids from find_hotels",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+        },
+        "lang": {
+          "description": "The conversation's language",
+          "enum": [
+            "it",
+            "en",
+            "es",
+            "fr",
+            "de",
+            "nl",
+            "pl",
+            "se",
+            "dk",
+            "no",
+            "fi"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "description": "Departures per hotel, default 3",
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "meal": {
+          "description": "1 room only, 2 bed and breakfast, 3 half board, 4 full board, 5 all inclusive",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "nights": {
+          "description": "N or N-M, at most 3 values, e.g. 7 or \"6-8\"",
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "origin": {
+          "type": "string"
+        },
+        "rooms": {
+          "description": "One entry per room: its adults and its children's ages (0-17); at most 9 travellers in all rooms together",
+          "items": {
+            "properties": {
+              "adults": {
+                "maximum": 9,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "ch_ages": {
+                "items": {
+                  "maximum": 17,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "adults"
+            ],
+            "type": "object"
+          },
+          "maxItems": 9,
+          "minItems": 1,
+          "type": "array"
+        },
+        "window": {
+          "description": "YYYY-MM-DD..YYYY-MM-DD (at most 31 days) or YYYY-MM",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hotel_ids",
+        "origin",
+        "window",
+        "nights",
+        "rooms",
+        "lang"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Explore hotels",
+      "read_only_hint": true,
+      "destructive_hint": false,
+      "open_world_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "hotel_calendar",
+    "title": "Hotel calendar",
+    "description": "One hotel's cheapest departure dates for a length of stay, priced live, each day with its board. Without meal each day is priced on its cheapest board, which can differ from day to day; meal keeps only those boards. Over 40 days, the text answer keeps the 20 cheapest and each month's cheapest (days_total counts them all).",
+    "input_schema": {
+      "properties": {
+        "hotel_id": {
+          "type": "integer"
+        },
+        "lang": {
+          "description": "The conversation's language",
+          "enum": [
+            "it",
+            "en",
+            "es",
+            "fr",
+            "de",
+            "nl",
+            "pl",
+            "se",
+            "dk",
+            "no",
+            "fi"
+          ],
+          "type": "string"
+        },
+        "meal": {
+          "description": "1 room only, 2 bed and breakfast, 3 half board, 4 full board, 5 all inclusive",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "nights": {
+          "type": "integer"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "rooms": {
+          "description": "One entry per room: its adults and its children's ages (0-17); at most 9 travellers in all rooms together",
+          "items": {
+            "properties": {
+              "adults": {
+                "maximum": 9,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "ch_ages": {
+                "items": {
+                  "maximum": 17,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "adults"
+            ],
+            "type": "object"
+          },
+          "maxItems": 9,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "origin",
+        "hotel_id",
+        "nights",
+        "rooms",
+        "lang"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Hotel calendar",
+      "read_only_hint": true,
+      "destructive_hint": false,
+      "open_world_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "hotel_details",
+    "title": "Hotel details",
+    "description": "Hotel name, type, stars, rating and reviews, area, facilities, address, location and photos, in the conversation's language. With a package's quote it also carries site_link, the hotel's page on lastminute.com for that trip: share it only when the customer asks to open the hotel on lastminute.com.",
+    "input_schema": {
+      "properties": {
+        "hotel_id": {
+          "type": "integer"
+        },
+        "lang": {
+          "description": "The conversation's language",
+          "enum": [
+            "it",
+            "en",
+            "es",
+            "fr",
+            "de",
+            "nl",
+            "pl",
+            "se",
+            "dk",
+            "no",
+            "fi"
+          ],
+          "type": "string"
+        },
+        "quote": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hotel_id",
+        "lang"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Hotel details",
+      "read_only_hint": true,
+      "destructive_hint": false,
+      "open_world_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "compare",
+    "title": "Compare",
+    "description": "One trip (origin, destination, datefrom, dateto, party), priced live: different hotels side by side on the same dates, or the same hotel and board across airports or party sizes. vary=hotels: 2-3 hotel_ids, each at its cheapest board. vary=origins: the trip's recommended hotel and board from each of up to 5 other origins. vary=party: the trip's top 4 recommended hotels for a second party (with), each on the first party's board; reference_price is the first party's. Rows: key (hotel id or origin), hotel, board, price, quote, found (false: no package for that hotel and board, price null) and delta = the row's total minus the reference's (party: second minus first). reference: the first hotel found, the trip from origin, or the first party; null when there is none (origins and party then have no rows: the trip has no package), with reason: dates_not_on_sale, destination_not_served or no_packages_on_dates. vary=hotels gives a reason only when the dates or the destination are the cause; without one the named hotels have no package on those dates, but other hotels may (search_packages).",
+    "input_schema": {
+      "properties": {
+        "datefrom": {
+          "type": "string"
+        },
+        "dateto": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "hotel_ids": {
+          "description": "vary=hotels: the hotels to compare",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 2,
+          "type": "array"
+        },
+        "lang": {
+          "description": "The conversation's language",
+          "enum": [
+            "it",
+            "en",
+            "es",
+            "fr",
+            "de",
+            "nl",
+            "pl",
+            "se",
+            "dk",
+            "no",
+            "fi"
+          ],
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "origins": {
+          "description": "vary=origins: other cities or airports",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array"
+        },
+        "rooms": {
+          "description": "One entry per room: its adults and its children's ages (0-17); at most 9 travellers in all rooms together",
+          "items": {
+            "properties": {
+              "adults": {
+                "maximum": 9,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "ch_ages": {
+                "items": {
+                  "maximum": 17,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "adults"
+            ],
+            "type": "object"
+          },
+          "maxItems": 9,
+          "minItems": 1,
+          "type": "array"
+        },
+        "vary": {
+          "enum": [
+            "hotels",
+            "origins",
+            "party"
+          ],
+          "type": "string"
+        },
+        "with": {
+          "description": "vary=party: the second party",
+          "properties": {
+            "rooms": {
+              "description": "One entry per room: its adults and its children's ages (0-17); at most 9 travellers in all rooms together",
+              "items": {
+                "properties": {
+                  "adults": {
+                    "maximum": 9,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "ch_ages": {
+                    "items": {
+                      "maximum": 17,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "adults"
+                ],
+                "type": "object"
+              },
+              "maxItems": 9,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "rooms"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "origin",
+        "destination",
+        "datefrom",
+        "dateto",
+        "rooms",
+        "vary",
+        "lang"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Compare",
+      "read_only_hint": true,
+      "destructive_hint": false,
+      "open_world_hint": false
+    },
+    "meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    }
   }
- }
 ]

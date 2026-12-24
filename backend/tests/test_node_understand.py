@@ -502,6 +502,39 @@ async def test_understand_reads_only_the_new_message_against_the_saved_brief():
     assert out["failures"] is None and out["ranked"] == []
 
 
+MALDIVE = {"budget_per_person": 3000, "trip_nights": 7, "date_from": "2027-02-01",
+           "min_stars": 4, "constraints": {"destination_hint": "Maldive"},
+           "destinations": [{"name": "Maldive", "iata": "MLE"}]}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("message", ["posti migliori", "Fammi vedere hotel più belli",
+                                     "qualcosa di lusso?"])
+@pytest.mark.parametrize("llm_intent", ["new_search", "refine"])
+async def test_better_places_on_a_decided_destination_refine_the_search(message, llm_intent):
+    """Chat 49: "posti migliori" on the Maldives went back to the destination proposals."""
+    state = {**MALDIVE, "last_message": message}
+    out = await understand_node(state, _AsUnderstanding(StubLLM({}), llm_intent))
+    assert out["intent"] == "keep" and "destinations" not in out
+    assert out["constraints"]["destination_hint"] == "Maldive" and out["min_stars"] == 4
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("message,hint", [("mete migliori per febbraio", None),
+                                          ("posti migliori in Thailandia", "Thailandia")])
+async def test_better_places_elsewhere_is_still_a_new_search(message, hint):
+    state = {**MALDIVE, "last_message": message}
+    out = await understand_node(state, _AsUnderstanding(StubLLM({"destination_hint": hint})))
+    assert out["intent"] == "new_search" and out["destinations"] == []
+
+
+@pytest.mark.asyncio
+async def test_better_places_without_a_previous_search_is_a_new_search():
+    out = await understand_node({"last_message": "posti migliori"},
+                                _AsUnderstanding(StubLLM({})))
+    assert out["intent"] == "new_search"
+
+
 @pytest.mark.asyncio
 async def test_keep_without_a_previous_search_is_a_new_search():
     out = await understand_node({"last_message": "rifai"}, _AsUnderstanding(StubLLM({}), "keep"))
