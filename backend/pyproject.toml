@@ -3,11 +3,11 @@ name = "travel-backend"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  "fastapi>=0.115",
+  "fastapi>=0.167.0",
   "uvicorn[standard]>=0.56.0",
   "pydantic>=2.7",
   "pydantic-settings>=2.3",
-  "sqlalchemy[asyncio]>=2.0,<2.1",
+  "sqlalchemy[asyncio]>=2.1.10,<2.2",
   "asyncpg>=0.29",
   "alembic>=1.13",
   "redis>=5.0",
