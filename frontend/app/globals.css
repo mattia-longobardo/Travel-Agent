@@ -151,6 +151,25 @@ body {
   .flap-cell { animation: none; }
 }
 
+/* Search phase icons (AgentTimeline): one small loop per phase, off with reduced motion. */
+.phase-think { animation: phase-think 1.4s ease-in-out infinite; }
+.phase-bob { animation: phase-bob 1.2s ease-in-out infinite; }
+.phase-fly { animation: phase-fly 1.6s linear infinite; }
+.phase-shuffle { animation: phase-shuffle 1s ease-in-out infinite; }
+@keyframes phase-think { 50% { transform: scale(1.25); } }
+@keyframes phase-bob { 50% { transform: translateY(-3px); } }
+@keyframes phase-fly {
+  0% { transform: translateX(-140%); }
+  100% { transform: translateX(140%); }
+}
+@keyframes phase-shuffle {
+  25% { transform: rotate(-12deg); }
+  75% { transform: rotate(12deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .phase-think, .phase-bob, .phase-fly, .phase-shuffle { animation: none; }
+}
+
 /* Departures board columns: stacked on narrow boards, one line per offer when there is room. */
 .board-row {
   grid-template-areas: "dest price" "hotel hotel" "leg state";

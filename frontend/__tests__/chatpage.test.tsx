@@ -84,6 +84,37 @@ test("renders the departures board when packages are present", () => {
   expect(screen.getByText("Tenerife (TFS)")).toBeInTheDocument();
 });
 
+test("superseded results fold into a dimmed 'Precedenti' bar", () => {
+  vi.spyOn(uc, "useChat").mockReturnValue({
+    ...base,
+    resultsStale: true,
+    packages: [{ id: "pkg-1", kind: "package", badge: null, destination: "Tenerife (TFS)",
+      price_per_person: 690, price_total: 1380, currency: "EUR", nights: 7 }],
+  } as unknown as ReturnType<typeof uc.useChat>);
+  render(<Page />);
+  const bar = screen.getByTestId("previous-results");
+  expect(bar).not.toHaveAttribute("open");
+  expect(within(bar).getByText("Precedenti")).toBeInTheDocument();
+  expect(within(bar).getByText(/1 opzione della ricerca prima/)).toBeInTheDocument();
+});
+
+test("hydrate marks results stale when a user message follows the last result batch", async () => {
+  const hydrate = vi.fn();
+  vi.spyOn(uc, "useChat").mockReturnValue({ ...base, hydrate } as unknown as ReturnType<typeof uc.useChat>);
+  vi.mocked(api.getMessages).mockResolvedValue([
+    { id: 1, role: "user", content: "Maldive", created_at: "2026-12-24T23:00:00Z" },
+    { id: 2, role: "assistant", content: "Ecco", created_at: "2026-12-24T23:01:00Z",
+      tool_calls_json: { ranked: [{ id: "a", kind: "package", badge: null, destination: "Maldive",
+        price_per_person: 1000, price_total: 1000, currency: "EUR", nights: 7 }] } },
+    { id: 3, role: "user", content: "Non mi piacciono", created_at: "2026-12-24T23:09:00Z" },
+    { id: 4, role: "assistant", content: "Nessuna proposta", created_at: "2026-12-24T23:12:00Z",
+      tool_calls_json: { ranked: [] } },
+  ] as never);
+  render(<Page />);
+  await waitFor(() => expect(hydrate).toHaveBeenCalled());
+  expect(hydrate.mock.calls.at(-1)?.[0].resultsStale).toBe(true);
+});
+
 test("rehydrates every persisted assistant result batch, not only the latest", async () => {
   const hydrate = vi.fn();
   vi.spyOn(uc, "useChat").mockReturnValue({ ...base, hydrate } as unknown as ReturnType<typeof uc.useChat>);

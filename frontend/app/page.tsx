@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import type { AccommodationType, BriefData, ChatGroup, ChatSummary, ChatTitleEvent, Me, QuestionEvent, ResultBatch, SearchMode, View, ChatActions } from "@/lib/types";
 import { MessageBubble } from "@/components/MessageBubble";
 import { OverBudgetBanner, noneWithinBudget } from "@/components/OverBudgetBanner";
+import { PreviousResults } from "@/components/PreviousResults";
 import { exportMarkdown } from "@/lib/exportMarkdown";
 
 // One centred column: the conversation and the composer share its width at every viewport.
@@ -231,6 +232,7 @@ export default function Page() {
     resultBatches,
     selectedResultBatchId,
     selectResultBatch,
+    resultsStale,
     question,
     messages,
     brief,
@@ -315,9 +317,12 @@ export default function Page() {
       const params = chat.params_json ?? {};
       const hasBrief = Object.keys(params).some((k) => !CONTROL_KEYS.has(k));
       const pendingQuestion = (params.pending_question as QuestionEvent | null | undefined) ?? null;
+      const lastUser = msgs.findLastIndex((m) => m.role === "user");
+      const lastRanked = msgs.findLastIndex((m) => m.role === "assistant" && (m.tool_calls_json?.ranked?.length ?? 0) > 0);
       hydrate({
         messages: bubbles,
         resultBatches: batches,
+        resultsStale: batches.length > 0 && lastUser > lastRanked,
         brief: hasBrief ? (params as unknown as BriefData) : null,
         question: pendingQuestion,
       });
@@ -507,8 +512,9 @@ export default function Page() {
               <MessageBubble key={`${m.role}-${i}`} role={m.role} content={m.content} createdAt={m.created_at} />
             ))}
             {sending && <AgentTimeline steps={steps} />}
-            {noneWithinBudget(packages) && <OverBudgetBanner />}
+            {!resultsStale && noneWithinBudget(packages) && <OverBudgetBanner />}
             {packages.length > 0 && (
+              <PreviousResults key={messages.length} stale={resultsStale} count={packages.length}>
               <DepartureBoard
                 title={resultTitle}
                 packages={packages}
@@ -520,6 +526,7 @@ export default function Page() {
                 onSelectResultBatch={selectResultBatch}
                 onExport={() => void exportPackagesXlsx(activeChat?.title ?? "viaggio", packages)}
               />
+              </PreviousResults>
             )}
             {question && (
               <QuestionChips

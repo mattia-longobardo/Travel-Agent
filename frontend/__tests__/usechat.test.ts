@@ -98,6 +98,7 @@ test("a later message without results keeps the previous result batch", async ()
 
   expect(result.current.resultBatches).toHaveLength(1);
   expect(result.current.packages.map((item) => item.id)).toEqual(["first"]);
+  expect(result.current.resultsStale).toBe(true);
 });
 
 test("keeps multiple result batches and lets the user select an earlier one", async () => {
@@ -117,6 +118,7 @@ test("keeps multiple result batches and lets the user select an earlier one", as
 
   expect(result.current.resultBatches).toHaveLength(2);
   expect(result.current.packages[0].id).toBe("batch-2");
+  expect(result.current.resultsStale).toBe(false);
   act(() => { result.current.selectResultBatch(firstBatchId!); });
   expect(result.current.packages[0].id).toBe("batch-1");
 });
@@ -203,4 +205,31 @@ test("a stream cut after the first event keeps the bubble and reports true", asy
   expect(sent).toBe(true);
   expect(result.current.messages.at(-1)?.content).toBe("Lisbona a marzo");
   expect(result.current.error).toMatch(/non inviato/);
+});
+
+test("results are stale while a new run has no offers yet, and hydrate restores the flag", async () => {
+  vi.spyOn(geo, "getCoords").mockResolvedValue([45.46, 9.19]);
+  let release: () => void = () => {};
+  vi.spyOn(sse, "streamChat").mockImplementation(async (_u, _p, onEvent) => {
+    await new Promise<void>((r) => { release = r; });
+    onEvent({ type: "done" });
+  });
+  const { result } = renderHook(() => useChat(1));
+  act(() => {
+    result.current.hydrate({ messages: [], brief: null, resultsStale: false,
+      resultBatches: [{ id: "message-1", packages: [] }] });
+  });
+  expect(result.current.resultsStale).toBe(false);
+
+  let sent: Promise<boolean> | undefined;
+  act(() => { sent = result.current.send("Budget più alto"); });
+  expect(result.current.resultsStale).toBe(true);
+  await waitFor(() => expect(sse.streamChat).toHaveBeenCalled());
+  await act(async () => { release(); await sent; });
+  expect(result.current.resultsStale).toBe(true);
+
+  act(() => { result.current.hydrate({ messages: [], brief: null, resultBatches: [], resultsStale: true }); });
+  expect(result.current.resultsStale).toBe(true);
+  act(() => { result.current.reset(); });
+  expect(result.current.resultsStale).toBe(false);
 });

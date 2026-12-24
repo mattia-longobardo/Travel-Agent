@@ -22,6 +22,8 @@ export interface HydrateInput {
   resultBatches: ResultBatch[];
   brief: BriefData | null;
   question?: QuestionEvent | null;
+  /** A user message came after the newest result batch: those results answer an older request. */
+  resultsStale?: boolean;
 }
 
 export function useChat(chatId: number) {
@@ -33,6 +35,8 @@ export function useChat(chatId: number) {
   const [brief, setBrief] = useState<BriefData | null>(null);
   const [chatTitle, setChatTitle] = useState<ChatTitleEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // True from a send until that run streams its first offer: the shown results are superseded.
+  const [resultsStale, setResultsStale] = useState(false);
   const [sending, setSending] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   // The chat id of the CURRENT in-flight run. A lazily-created chat streams under a
@@ -48,6 +52,7 @@ export function useChat(chatId: number) {
   const reset = useCallback(() => {
     setSteps([]); setResultBatches([]); setSelectedResultBatchId(null); setQuestion(null);
     setMessages([]); setBrief(null); setChatTitle(null); setError(null); setSending(false);
+    setResultsStale(false);
   }, []);
 
   const hydrate = useCallback((data: HydrateInput) => {
@@ -55,6 +60,7 @@ export function useChat(chatId: number) {
     setResultBatches(data.resultBatches);
     setSelectedResultBatchId(data.resultBatches.at(-1)?.id ?? null);
     setBrief(data.brief);
+    setResultsStale(data.resultsStale ?? false);
     setSteps([]); setQuestion(data.question ?? null); setChatTitle(null); setError(null); setSending(false);
   }, []);
 
@@ -75,6 +81,7 @@ export function useChat(chatId: number) {
     const target = chatIdOverride ?? chatId;
     activeChatRef.current = target;
     setSending(true); setSteps([]); setQuestion(null); setChatTitle(null); setError(null);
+    setResultsStale(true);
     setMessages((m) => [...m, { role: "user", content: text, created_at: new Date().toISOString() }]);
     const coords = await getCoords();
     const controller = new AbortController();
@@ -89,6 +96,7 @@ export function useChat(chatId: number) {
     const discardLiveBatch = () => {
       if (batchPackages.length === 0) return;
       setResultBatches((batches) => batches.filter((batch) => batch.id !== batchId));
+      setResultsStale(true); // what is left on screen answers an earlier request
     };
 
     try {
@@ -117,6 +125,7 @@ export function useChat(chatId: number) {
               return batches.map((batch, i) => (i === index ? nextBatch : batch));
             });
             setSelectedResultBatchId(batchId);
+            setResultsStale(false);
           }
           else if (ev.type === "question") setQuestion(ev);
           else if (ev.type === "brief") setBrief(ev.data);
@@ -175,6 +184,7 @@ export function useChat(chatId: number) {
     resultBatches,
     selectedResultBatchId: selectedResultBatch?.id ?? null,
     selectResultBatch: setSelectedResultBatchId,
+    resultsStale,
     question,
     messages,
     brief,
