@@ -75,9 +75,11 @@ class UserSettings(Base):
 class RunTelemetry(Base):
     __tablename__ = "run_telemetry"
     id: Mapped[int] = mapped_column(primary_key=True)
-    chat_id: Mapped[int] = mapped_column(ForeignKey("chats.id"), index=True)
+    # No FK to chats or messages: the analytics rows outlive a deleted chat (365-day retention,
+    # app/checkpoint_retention.py). A deleted user still takes its rows with it.
+    chat_id: Mapped[int] = mapped_column(Integer, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    message_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id"), nullable=True)
+    message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     node_path: Mapped[list] = mapped_column(JSON, default=list)
     prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
     completion_tokens: Mapped[int] = mapped_column(Integer, default=0)

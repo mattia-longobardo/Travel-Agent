@@ -1,3 +1,4 @@
+import math
 from datetime import date
 from app.agent.currency import EUR, is_eur_offer
 from app.agent.price import parse_price
@@ -251,6 +252,8 @@ async def optimizer_node(state) -> dict:
     mode = state.get("search_mode") or "flight_hotel"
     if state.get("no_flight"):
         mode = "hotel_only"
+    # A minimum budget ("1500 € o più") has no ceiling: every card ranks as within, quality first.
+    rank_budget = math.inf if budget is None and state.get("budget_min_per_person") else budget
     destinations = state.get("destinations", [])
     fallback_nights = state.get("trip_nights") or _nights(state.get("date_from"), state.get("date_to"))
 
@@ -262,7 +265,7 @@ async def optimizer_node(state) -> dict:
             state.get("flights", {}).get(iata, []),
             state.get("hotels", {}).get(iata, []),
             state.get("packages", {}).get(iata, []),
-            mode=mode, budget=budget,
+            mode=mode, budget=rank_budget,
         ))
 
     # Each destination contributes up to MAX_PER_DEST distinct hotels (rank_key order, deduped by
@@ -271,7 +274,7 @@ async def optimizer_node(state) -> dict:
     # against pathological fan-outs and is sized so it never drops below MAX_PER_DEST per location.
     SOFT_CAP = max(60, MAX_PER_DEST * len(destinations))
     flat = [c for cands in per_dest for c in cands]
-    flat.sort(key=rank_key(budget))
+    flat.sort(key=rank_key(rank_budget))
     chosen = flat[:SOFT_CAP]
 
     ranked = []

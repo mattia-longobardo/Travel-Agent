@@ -1,14 +1,23 @@
-"""Retention of the LangGraph agent state (checkpoint_* tables of the app database).
+"""Retention of the LangGraph agent state (checkpoint_* tables of the app database) and of
+the usage analytics (run_telemetry).
 
 A thread is deleted when its chat no longer exists (chat deleted, trash emptied, or a failed
 best-effort forget_chats) or when its newest checkpoint is older than the retention window.
-The chat messages stay in `messages`: only the agent state of the thread is lost."""
+The chat messages stay in `messages`: only the agent state of the thread is lost.
+The analytics rows outlive their chat (no FK to chats or messages) and go after 365 days."""
 import asyncio
 import logging
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import delete
+
+from app.db import SessionLocal
+from app.models import RunTelemetry
 
 # App loggers have no handler (only WARNING+ reaches stderr); uvicorn's logger prints INFO.
 log = logging.getLogger("uvicorn.error")
 RETENTION_INTERVAL = 24 * 3600  # seconds
+ANALYTICS_RETENTION_DAYS = 365  # Mattia's decision: usage data is kept one year
 
 # checkpoints has no timestamp column: the activity time is the checkpoint's own ISO "ts".
 # A thread with blobs or writes but no checkpoint is deleted only if its chat is gone.
@@ -46,6 +55,15 @@ async def purge_checkpoints(pool, days: int) -> dict:
     return counts
 
 
+async def purge_analytics(db, days: int = ANALYTICS_RETENTION_DAYS) -> int:
+    """Delete the run_telemetry rows older than ``days``, deleted chats included."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    deleted = (await db.execute(delete(RunTelemetry).where(RunTelemetry.created_at < cutoff))).rowcount
+    await db.commit()
+    log.info("analytics retention (%d days): deleted %d runs", days, deleted)
+    return deleted
+
+
 async def retention_loop(pool, days: int) -> None:
     """Purge at start-up, then once a day. A failure is logged and retried the next day."""
     while True:
@@ -53,4 +71,9 @@ async def retention_loop(pool, days: int) -> None:
             await purge_checkpoints(pool, days)
         except Exception:
             log.exception("checkpoint retention failed")
+        try:
+            async with SessionLocal() as db:
+                await purge_analytics(db)
+        except Exception:
+            log.exception("analytics retention failed")
         await asyncio.sleep(RETENTION_INTERVAL)

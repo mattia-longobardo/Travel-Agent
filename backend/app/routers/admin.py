@@ -343,11 +343,17 @@ def _canonical_node_path(node_path) -> list[str]:
     return canonical
 
 
+def _run_owner():
+    """Owner of a run's chat; the run's user once the chat is deleted (the analytics rows stay,
+    so the run queries outer-join chats)."""
+    return func.coalesce(Chat.owner_id, RunTelemetry.user_id)
+
+
 def _filter_run_stmt(stmt, cutoff, user_id: int | None):
     if cutoff is not None:
         stmt = stmt.where(RunTelemetry.created_at >= cutoff)
     if user_id is not None:
-        stmt = stmt.where(Chat.owner_id == user_id)
+        stmt = stmt.where(_run_owner() == user_id)
     return stmt
 
 
@@ -407,7 +413,7 @@ async def _model_cost_rows(db: AsyncSession, cutoff, user_id: int | None = None)
     stmt = select(
         RunTelemetry.model, RunTelemetry.usage_by_model, RunTelemetry.prompt_tokens,
         RunTelemetry.completion_tokens, RunTelemetry.latency_ms, RunTelemetry.ok, RunTelemetry.error,
-    ).select_from(RunTelemetry).join(Chat, RunTelemetry.chat_id == Chat.id)
+    ).select_from(RunTelemetry).join(Chat, RunTelemetry.chat_id == Chat.id, isouter=True)
     stmt = _filter_run_stmt(stmt, cutoff, user_id)
     agg: dict[str | None, dict] = {}
     for model, usage, p, c, lat, ok, error in (await db.execute(stmt)).all():
@@ -471,7 +477,7 @@ async def analytics_overview(
         func.coalesce(func.sum(_cancelled_expr()), 0),
         func.coalesce(func.sum(_run_cost_expr()), 0),
         func.coalesce(func.max(_run_unpriced_expr()), 0),
-    ).select_from(RunTelemetry).join(Chat, RunTelemetry.chat_id == Chat.id)
+    ).select_from(RunTelemetry).join(Chat, RunTelemetry.chat_id == Chat.id, isouter=True)
     agg_q = _filter_run_stmt(agg_q, cutoff, user_id)
     (total_runs, p_tok, c_tok, t_tok, avg_lat, successes, errors, cancelled,
      total_cost, any_unpriced) = (await db.execute(agg_q)).one()
@@ -492,7 +498,7 @@ async def analytics_overview(
         func.coalesce(func.sum(_cancelled_expr()), 0),
         func.coalesce(func.sum(_run_cost_expr()), 0),
         func.coalesce(func.max(_run_unpriced_expr()), 0),
-    ).select_from(RunTelemetry).join(Chat, RunTelemetry.chat_id == Chat.id).group_by("day").order_by("day")
+    ).select_from(RunTelemetry).join(Chat, RunTelemetry.chat_id == Chat.id, isouter=True).group_by("day").order_by("day")
     by_day_q = _filter_run_stmt(by_day_q, cutoff, user_id)
     by_day_rows = {
         str(day): {
@@ -556,7 +562,7 @@ async def analytics_paths(
     cutoff = _analytics_cutoff(range)
     base = select(
         RunTelemetry.node_path, RunTelemetry.latency_ms, RunTelemetry.total_tokens,
-    ).select_from(RunTelemetry).join(Chat, RunTelemetry.chat_id == Chat.id)
+    ).select_from(RunTelemetry).join(Chat, RunTelemetry.chat_id == Chat.id, isouter=True)
     base = _filter_run_stmt(base, cutoff, user_id)
     rows = (await db.execute(base)).all()
     # Group by node_path in Python (JSON column grouping is awkward across engines).
@@ -801,15 +807,15 @@ async def analytics_errors(
     base = (select(
         RunTelemetry.created_at, RunTelemetry.chat_id, Chat.title, User.username,
         RunTelemetry.model, RunTelemetry.error, RunTelemetry.latency_ms,
-    ).join(Chat, RunTelemetry.chat_id == Chat.id)
-     .join(User, Chat.owner_id == User.id)
+    ).join(Chat, RunTelemetry.chat_id == Chat.id, isouter=True)
+     .join(User, _run_owner() == User.id, isouter=True)
      .where(_is_technical_error_condition()))
     if cutoff is not None:
         base = base.where(RunTelemetry.created_at >= cutoff)
     if model:
         base = base.where(RunTelemetry.model == model)
     if user_id is not None:
-        base = base.where(Chat.owner_id == user_id)
+        base = base.where(_run_owner() == user_id)
     total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
     rows = (await db.execute(
         base.order_by(RunTelemetry.created_at.desc())

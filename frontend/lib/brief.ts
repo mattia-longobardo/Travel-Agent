@@ -27,6 +27,8 @@ export function briefSummary(brief: BriefData | null): string[] {
   const budget = Number(brief.budget_per_person);
   if (brief.budget_per_person && Number.isFinite(budget)) {
     out.push(`max ${Math.round(budget).toLocaleString("it-IT")} ${brief.currency === "EUR" ? "€" : brief.currency} a testa`);
+  } else if (brief.budget_min_per_person && Number.isFinite(Number(brief.budget_min_per_person))) {
+    out.push(`da ${Math.round(Number(brief.budget_min_per_person)).toLocaleString("it-IT")} ${brief.currency === "EUR" ? "€" : brief.currency} a testa`);
   }
   if (brief.search_mode !== "flight_only" && brief.min_stars) out.push(`hotel ${brief.min_stars}★ o più`);
   return out;

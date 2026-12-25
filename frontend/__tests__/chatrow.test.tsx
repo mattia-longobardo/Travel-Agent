@@ -50,3 +50,15 @@ test("trashed chat menu offers restore and delete forever", () => {
   fireEvent.click(screen.getByText("Elimina definitivamente"));
   expect(onDel).toHaveBeenCalledWith(1);
 });
+
+test("the full title is a tooltip of the row, on hover and on keyboard focus", () => {
+  const long = { ...chat, title: "Una settimana alle Maldive con volo da Milano e resort 5 stelle" };
+  render(<ChatRow chat={long} active={false} groups={[]} onSelect={() => {}}
+    onArchive={() => {}} onTrash={() => {}} onRestore={() => {}} onDeleteForever={() => {}}
+    onShare={() => {}} onMove={() => {}} onRename={() => {}} />);
+  const row = screen.getByRole("button", { name: long.title });
+  expect(row).toHaveAttribute("data-title", long.title);
+  expect(row.className).toMatch(/after:content-\[attr\(data-title\)\]/);
+  expect(row.className).toMatch(/hover:after:block/);
+  expect(row.className).toMatch(/focus-visible:after:block/);
+});

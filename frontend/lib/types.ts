@@ -159,6 +159,8 @@ export interface BriefData {
   adults: number | null;
   children_ages: number[];
   budget_per_person: number | null;
+  // Minimum budget ("1500 € o più"): no ceiling.
+  budget_min_per_person?: number | null;
   currency: string;
   min_stars: number | null;
   origin_iata: string[];

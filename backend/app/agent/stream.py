@@ -90,6 +90,7 @@ async def run_graph_events(graph, state, thread_id) -> AsyncIterator[dict]:
             "adults": values.get("adults"),
             "children_ages": values.get("children_ages") or [],
             "budget_per_person": values.get("budget_per_person"),
+            "budget_min_per_person": values.get("budget_min_per_person"),
             "currency": values.get("currency") or "EUR",
             "min_stars": values.get("min_stars"),
             "preferred_hotels": values.get("preferred_hotels") or [],

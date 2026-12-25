@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
 from app.deps import forget_chats, get_current_user
 from app.chat_access import user_chat_permission
-from app.models import Chat, ChatGroup, ChatShare, Message, RunTelemetry, User
+from app.models import Chat, ChatGroup, ChatShare, Message, User
 from app.schemas import ChatCreate, ChatOut, ChatUpdate, ShareIn, MessageOut
 
 router = APIRouter(prefix="/api/chats", tags=["chats"])
@@ -44,9 +44,7 @@ async def empty_trash(db: AsyncSession = Depends(get_session), user: User = Depe
     ids = (await db.execute(
         select(Chat.id).where(Chat.owner_id == user.id, Chat.status == "trashed"))).scalars().all()
     if ids:
-        # run_telemetry FKs chats.id AND messages.id, so it must be cleared first or Postgres
-        # rejects the message/chat deletes with a ForeignKeyViolation.
-        await db.execute(delete(RunTelemetry).where(RunTelemetry.chat_id.in_(ids)))
+        # run_telemetry stays (no FK): analytics keeps it for 365 days.
         await db.execute(delete(Message).where(Message.chat_id.in_(ids)))
         await db.execute(delete(ChatShare).where(ChatShare.chat_id.in_(ids)))
         await db.execute(delete(Chat).where(Chat.id.in_(ids)))
@@ -101,9 +99,7 @@ async def delete_chat(chat_id: int, db: AsyncSession = Depends(get_session), use
     perm = await _require_access(db, chat_id, user)
     if perm != "owner":
         raise HTTPException(403, "Owner only")
-    # run_telemetry FKs chats.id AND messages.id, so it must be cleared first or Postgres
-    # rejects the message/chat deletes with a ForeignKeyViolation.
-    await db.execute(delete(RunTelemetry).where(RunTelemetry.chat_id == chat_id))
+    # run_telemetry stays (no FK): analytics keeps it for 365 days.
     await db.execute(delete(Message).where(Message.chat_id == chat_id))
     await db.execute(delete(ChatShare).where(ChatShare.chat_id == chat_id))
     await db.execute(delete(Chat).where(Chat.id == chat_id))
