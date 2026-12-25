@@ -169,7 +169,8 @@ async def _purge_user_data(db: AsyncSession, user_ids: list[int]) -> None:
     owned_chat_ids = (await db.execute(
         select(Chat.id).where(Chat.owner_id.in_(user_ids)))).scalars().all()
     await db.execute(delete(RunTelemetry).where(
-        (RunTelemetry.user_id.in_(user_ids)) | (RunTelemetry.chat_id.in_(owned_chat_ids))))
+        (RunTelemetry.user_id.in_(user_ids)) | (RunTelemetry.owner_id.in_(user_ids))
+        | (RunTelemetry.chat_id.in_(owned_chat_ids))))
     if owned_chat_ids:
         await db.execute(delete(Message).where(Message.chat_id.in_(owned_chat_ids)))
     await db.execute(delete(ChatShare).where(
@@ -344,9 +345,9 @@ def _canonical_node_path(node_path) -> list[str]:
 
 
 def _run_owner():
-    """Owner of a run's chat; the run's user once the chat is deleted (the analytics rows stay,
-    so the run queries outer-join chats)."""
-    return func.coalesce(Chat.owner_id, RunTelemetry.user_id)
+    """Owner of a run's chat: saved on the run (b7), else the chat's owner, else (row before b7
+    of a deleted chat) the run's user. The run queries outer-join chats."""
+    return func.coalesce(RunTelemetry.owner_id, Chat.owner_id, RunTelemetry.user_id)
 
 
 def _filter_run_stmt(stmt, cutoff, user_id: int | None):
@@ -788,9 +789,13 @@ async def analytics_chat_detail(
 
 @router.get("/analytics/owners")
 async def analytics_owners(db: AsyncSession = Depends(get_session)):
+    # Owners of a chat or of a run: a user whose chats are all deleted keeps its runs.
+    run_owners = (select(_run_owner()).select_from(RunTelemetry)
+                  .join(Chat, RunTelemetry.chat_id == Chat.id, isouter=True))
     rows = (await db.execute(
-        select(User.id, User.username).join(Chat, Chat.owner_id == User.id)
-        .group_by(User.id, User.username).order_by(User.username))).all()
+        select(User.id, User.username)
+        .where(User.id.in_(select(Chat.owner_id).union(run_owners)))
+        .order_by(User.username))).all()
     return [{"id": uid, "username": name} for uid, name in rows]
 
 

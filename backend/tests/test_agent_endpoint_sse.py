@@ -21,6 +21,7 @@ class _FakeDB:
 class _FakeChat:
     def __init__(self, title="Nuova chat"):
         self.params_json = {}
+        self.owner_id = None
         self.title = title
 
 

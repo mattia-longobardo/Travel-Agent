@@ -57,6 +57,8 @@ Copy `.env.example` to `.env` and fill it in. On the homeserver the variables ar
 | `FLI_MCP_COMMAND`, `OPEN_METEO_MCP_COMMAND` | Commands of the stdio servers (defaults: the copies installed in the image; empty disables) |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | First admin, created at startup (`ADMIN_PASSWORD`: at least 12 characters) |
 | `CHECKPOINT_RETENTION_DAYS` | Days of inactivity before the agent state of a chat is deleted (default `90`, minimum `1`) |
+| `AGENT_RATE_LIMIT`, `AGENT_RATE_WINDOW_SECS` | Messages to the agent per user per window (default `30` per `600` s); above, `429` and the chat shows "troppi messaggi" |
+| `BUDGET_SEARCH_RATE_LIMIT`, `BUDGET_SEARCH_RATE_WINDOW_SECS` | Quick budget searches per user per window (default `10` per `3600` s); above, the budget question gets the fixed brackets |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Password reset e-mail (Stalwart, port `465` implicit TLS or STARTTLS on another port; `SMTP_FROM` defaults to `SMTP_USER`). Empty `SMTP_HOST`: no e-mail, the admin creates the reset link |
 
 ## Models and prompt caching
@@ -81,7 +83,7 @@ The LangGraph agent state of each chat (thread `chat-<id>`) is in the `checkpoin
 
 - **Deleted chats**: deleting a chat, emptying the trash or deleting a user deletes the agent state of those chats at once (best effort: a failure only logs and leaves the rows to the daily job).
 - **Daily job** (`app/checkpoint_retention.py`, at start-up and then every 24 h): deletes the threads whose chat no longer exists and the threads with no checkpoint newer than `CHECKPOINT_RETENTION_DAYS`. It logs `checkpoint retention (N days): deleted X threads, Y checkpoints, Z blobs, W writes`.
-- **Analytics** (`run_telemetry`, no FK to `chats` or `messages`): the rows stay when a chat is deleted or the trash is emptied, so the analytics totals keep them. The same daily job deletes the rows older than 365 days (`analytics retention (365 days): deleted N runs`). Deleting a user still deletes its rows.
+- **Analytics** (`run_telemetry`, no FK to `chats` or `messages`): the rows stay when a chat is deleted or the trash is emptied, so the analytics totals keep them. Each row stores the chat owner at run time (`owner_id`): the reports attribute the run to the owner also after the chat is deleted (rows before `b7` of a deleted chat: to the user who ran them). The same daily job deletes the rows older than 365 days (`analytics retention (365 days): deleted N runs`). Deleting a user still deletes its rows.
 - **Why 90 days**: a trip is usually planned and booked within about three months; a chat untouched for longer refers to a trip that is done or abandoned. Only the agent state goes: the messages stay in `messages` and are still shown, and the next message in that chat starts a new search.
 
 ## License

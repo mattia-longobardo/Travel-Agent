@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     admin_email: str = "admin@example.com"
     # Agent state of a chat untouched for this long is deleted (messages stay). See README.
     checkpoint_retention_days: int = Field(default=90, ge=1)
+    # Per-user rate limits (fixed window, Redis): agent messages, and the quick budget search
+    # (1 LLM call + up to 2 provider searches) that falls back to the fixed brackets past it.
+    agent_rate_limit: int = Field(default=30, ge=1)
+    agent_rate_window_secs: int = Field(default=600, ge=1)
+    budget_search_rate_limit: int = Field(default=10, ge=1)
+    budget_search_rate_window_secs: int = Field(default=3600, ge=1)
     # Password reset e-mail (Stalwart via mail_internal). Empty smtp_host: no e-mail is sent
     # and the admin creates the reset link from the users page.
     smtp_host: str = ""

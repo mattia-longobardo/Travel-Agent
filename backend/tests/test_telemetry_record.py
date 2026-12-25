@@ -9,6 +9,8 @@ from app.security import hash_password
 from app.db import get_session
 from app.sessions import SessionStore
 from app.deps import get_session_store, get_graph
+from app.redis_client import get_redis
+from app.config import get_settings
 
 
 class _IdleGraph:
@@ -45,6 +47,7 @@ async def telemetry_client(monkeypatch):
     app.dependency_overrides[get_session] = _get_session
     app.dependency_overrides[get_session_store] = lambda: store
     app.dependency_overrides[get_graph] = lambda: _IdleGraph()
+    app.dependency_overrides[get_redis] = lambda: redis
     monkeypatch.setattr("app.routers.agent.run_graph_events", record_events)
     monkeypatch.setattr("app.routers.agent.SessionLocal", lambda: sm())
     transport = httpx.ASGITransport(app=app)
@@ -88,3 +91,61 @@ async def test_mcp_outage_marks_run_failed(telemetry_client, monkeypatch):
         row = (await db.execute(select(RunTelemetry).where(RunTelemetry.chat_id == cid))).scalar_one()
     assert row.ok is False
     assert row.error.startswith("mcp_unavailable: lastminute__search_flights")
+
+
+async def _login(c, email):
+    c.cookies.clear()
+    r = await c.post("/api/auth/login", json={"email": email, "password": "pw"})
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.asyncio
+async def test_agent_rate_limit_per_user(telemetry_client, monkeypatch):
+    c = telemetry_client
+    monkeypatch.setattr(get_settings(), "agent_rate_limit", 2)
+    async with c._sm() as s:
+        s.add(User(username="eve", email="e@x", password_hash=hash_password("pw"),
+                   group_id=(await s.execute(select(Group.id))).scalar_one()))
+        await s.commit()
+    await _login(c, "b@x")
+    cid = (await c.post("/api/chats", json={"title": "x"})).json()["id"]
+    for _ in range(2):
+        assert (await c.post(f"/api/chats/{cid}/messages", json={"content": "a"})).status_code == 200
+    over = await c.post(f"/api/chats/{cid}/messages", json={"content": "a"})
+    assert over.status_code == 429
+    async with c._sm() as db:  # the refused message is not stored
+        assert len((await db.execute(select(RunTelemetry))).scalars().all()) == 2
+    await _login(c, "e@x")  # another user is not limited by bob's messages
+    cid2 = (await c.post("/api/chats", json={"title": "y"})).json()["id"]
+    assert (await c.post(f"/api/chats/{cid2}/messages", json={"content": "a"})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_run_on_a_deleted_shared_chat_stays_with_the_owner(telemetry_client):
+    c = telemetry_client
+    async with c._sm() as s:
+        gid = (await s.execute(select(Group.id))).scalar_one()
+        s.add(User(username="eve", email="e@x", password_hash=hash_password("pw"), group_id=gid))
+        s.add(User(username="root", email="r@x", password_hash=hash_password("pw"), group_id=gid,
+                   is_admin=True))
+        await s.commit()
+        bob = (await s.execute(select(User.id).where(User.email == "b@x"))).scalar_one()
+    await _login(c, "b@x")
+    cid = (await c.post("/api/chats", json={"title": "x"})).json()["id"]
+    assert (await c.post(f"/api/chats/{cid}/share",
+                         json={"email": "e@x", "permission": "write"})).status_code == 200
+    await _login(c, "e@x")
+    assert (await c.post(f"/api/chats/{cid}/messages", json={"content": "a"})).status_code == 200
+    await _login(c, "r@x")
+    before = (await c.get("/api/admin/analytics/overview?range=all")).json()["total_runs"]
+    assert (await c.get(f"/api/admin/analytics/overview?range=all&user_id={bob}")).json()["total_runs"] == 1
+    await _login(c, "b@x")
+    assert (await c.request("DELETE", f"/api/chats/{cid}")).status_code == 200
+    await _login(c, "r@x")
+    async with c._sm() as db:
+        row = (await db.execute(select(RunTelemetry))).scalar_one()
+    assert row.owner_id == bob and row.user_id != bob
+    assert (await c.get("/api/admin/analytics/overview?range=all")).json()["total_runs"] == before
+    assert (await c.get(f"/api/admin/analytics/overview?range=all&user_id={bob}")).json()["total_runs"] == 1
+    owners = {o["username"] for o in (await c.get("/api/admin/analytics/owners")).json()}
+    assert owners == {"bob"}  # only deleted chats, still in the report; eve is not an owner

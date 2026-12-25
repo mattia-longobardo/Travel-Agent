@@ -16,6 +16,7 @@ import type {
 export interface ChatMsg { role: "user" | "assistant"; content: string; created_at?: string; }
 
 export const SEND_ERROR = "Messaggio non inviato: il servizio non risponde. Riprova tra qualche secondo.";
+export const RATE_LIMIT_ERROR = "Hai inviato troppi messaggi in poco tempo. Aspetta qualche minuto e riprova.";
 
 export interface HydrateInput {
   messages: ChatMsg[];
@@ -147,11 +148,11 @@ export function useChat(chatId: number) {
           else if (ev.type === "done") batchCompleted = true;
         },
         controller.signal);
-    } catch {
+    } catch (e) {
       // No event = the server never took the message: drop its bubble so the caller can
       // put the text back in the composer. A stream cut mid-run keeps the bubble.
       if (!received) setMessages((m) => m.slice(0, -1));
-      setError(SEND_ERROR);
+      setError((e as { status?: number }).status === 429 ? RATE_LIMIT_ERROR : SEND_ERROR);
       return received;
     } finally {
       if (!batchCompleted || batchFailed) discardLiveBatch();
