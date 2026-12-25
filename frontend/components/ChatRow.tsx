@@ -17,10 +17,13 @@ export function ChatRow({ chat, active, groups, onSelect, onArchive, onTrash, on
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, []);
+  const tooltip = "after:pointer-events-none after:absolute after:left-2 after:top-full after:z-30 after:mt-1 after:hidden after:max-w-[calc(100%-1rem)] after:break-words after:rounded-[3px] after:border after:bg-popover after:px-2 after:py-1 after:text-xs after:font-normal after:text-popover-foreground after:shadow-md after:content-[attr(data-title)] hover:after:block focus-visible:after:block";
   const item = "flex w-full items-center gap-2 rounded-[3px] px-2 py-1.5 text-left text-sm hover:bg-accent";
   return (
     <div ref={ref} className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-[3px] py-1 pl-2 pr-1 transition-colors hover:bg-sidebar-accent data-[active=true]:bg-sidebar-accent data-[active=true]:shadow-[inset_3px_0_0_var(--sign)]" data-active={active || undefined}>
-      <button type="button" onClick={() => onSelect(chat.id)} className="min-w-0 py-1 text-left">
+      {/* Full title as a tooltip on hover and on keyboard focus (the row truncates it). A CSS
+          pseudo-element: screen readers already read the full title as the button name. */}
+      <button type="button" onClick={() => onSelect(chat.id)} data-title={chat.title} className={tooltip + " min-w-0 py-1 text-left"}>
         <span className="block truncate text-sm font-semibold">{chat.title}</span>
       </button>
       <button type="button" aria-label="Azioni chat" onClick={() => setOpen((o) => !o)} className="rounded-[3px] p-1 text-muted-foreground opacity-60 hover:bg-accent hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"><MoreVertical aria-hidden className="size-4" /></button>

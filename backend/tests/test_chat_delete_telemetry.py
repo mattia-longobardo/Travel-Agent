@@ -1,12 +1,12 @@
-"""Regression: deleting a chat (or emptying the trash) must also purge the chat's
-``run_telemetry`` rows.
+"""Deleting a chat (or emptying the trash) keeps the chat's ``run_telemetry`` rows: analytics
+deletes them after 365 days (app/checkpoint_retention.py).
 
-``RunTelemetry`` carries FKs to ``chats.id`` and ``messages.id`` (added with the analytics
-feature). Production runs on Postgres, which enforces those FKs, so deleting messages/chats
-without first removing the telemetry rows raises a ForeignKeyViolation -> 500 ("Elimina
-definitivamente" / "Svuota cestino" silently fail). The shared test suite uses SQLite with FK
-enforcement OFF, which hid the bug; this fixture turns FK enforcement ON to reproduce prod.
+``run_telemetry`` has no FK to ``chats`` or ``messages``. Production runs on Postgres, which
+enforces FKs; the shared test suite uses SQLite with FK enforcement OFF, so this fixture turns
+it ON: a leftover FK would make the deletes fail here as in prod.
 """
+from datetime import datetime, timedelta, timezone
+
 import fakeredis.aioredis
 import httpx
 import pytest
@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.db import get_session
 from app.deps import get_session_store
 from app.main import create_app
+from app.checkpoint_retention import purge_analytics
 from app.models import Base, Chat, Group, Message, RunTelemetry, User
 from app.security import hash_password
 from app.sessions import SessionStore
@@ -39,7 +40,8 @@ async def fk_client():
     store = SessionStore(redis)
     async with sm() as s:
         g = Group(name="default"); s.add(g); await s.flush()
-        s.add(User(username="bob", email="b@x", password_hash=hash_password("pw"), group_id=g.id))
+        s.add(User(username="bob", email="b@x", password_hash=hash_password("pw"), group_id=g.id,
+                   is_admin=True))
         await s.commit()
 
     app = create_app()
@@ -75,21 +77,27 @@ async def _telemetry_count(sm, chat_id):
             select(RunTelemetry).where(RunTelemetry.chat_id == chat_id))).scalars().all())
 
 
+async def _overview_runs(c):
+    r = await c.get("/api/admin/analytics/overview?range=all")
+    assert r.status_code == 200, r.text
+    return r.json()["total_runs"]
+
+
 @pytest.mark.asyncio
-async def test_delete_chat_purges_telemetry(fk_client):
+async def test_delete_chat_keeps_telemetry(fk_client):
     c = fk_client
     await c.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
     cid = await _seed_chat_with_telemetry(c._sm)
-    assert await _telemetry_count(c._sm, cid) == 1
 
     r = await c.request("DELETE", f"/api/chats/{cid}")
     assert r.status_code == 200, r.text
-    assert await _telemetry_count(c._sm, cid) == 0
     assert (await c.get(f"/api/chats/{cid}")).status_code == 404
+    assert await _telemetry_count(c._sm, cid) == 1
+    assert await _overview_runs(c) == 1  # the analytics still count the run
 
 
 @pytest.mark.asyncio
-async def test_empty_trash_purges_telemetry(fk_client):
+async def test_empty_trash_keeps_telemetry(fk_client):
     c = fk_client
     await c.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
     cid = await _seed_chat_with_telemetry(c._sm)
@@ -98,5 +106,27 @@ async def test_empty_trash_purges_telemetry(fk_client):
     r = await c.post("/api/chats/empty-trash")
     assert r.status_code == 200, r.text
     assert r.json()["deleted"] == 1
-    assert await _telemetry_count(c._sm, cid) == 0
     assert (await c.get("/api/chats?status=trashed")).json() == []
+    assert await _telemetry_count(c._sm, cid) == 1
+    me = (await c.get("/api/me")).json()["id"]
+    assert (await c.get(f"/api/admin/analytics/overview?range=all&user_id={me}")).json()["total_runs"] == 1
+    errors = await c.get("/api/admin/analytics/errors?range=all")
+    assert errors.status_code == 200, errors.text
+
+
+@pytest.mark.asyncio
+async def test_analytics_retention_deletes_runs_after_365_days(fk_client):
+    c = fk_client
+    await c.post("/api/auth/login", json={"email": "b@x", "password": "pw"})
+    old, recent = await _seed_chat_with_telemetry(c._sm), await _seed_chat_with_telemetry(c._sm)
+    await c.request("DELETE", f"/api/chats/{old}")  # a deleted chat, still in analytics
+    async with c._sm() as s:
+        run = (await s.execute(select(RunTelemetry).where(RunTelemetry.chat_id == old))).scalar_one()
+        run.created_at = datetime.now(timezone.utc) - timedelta(days=366)
+        edge = (await s.execute(select(RunTelemetry).where(RunTelemetry.chat_id == recent))).scalar_one()
+        edge.created_at = datetime.now(timezone.utc) - timedelta(days=364)
+        await s.commit()
+    async with c._sm() as s:
+        assert await purge_analytics(s) == 1
+    assert await _telemetry_count(c._sm, old) == 0
+    assert await _telemetry_count(c._sm, recent) == 1

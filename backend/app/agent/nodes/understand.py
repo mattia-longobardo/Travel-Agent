@@ -14,6 +14,7 @@ from datetime import date
 
 from langgraph.types import interrupt
 
+from app.agent.budget import BUDGET_LIMITS, budget_minimum, budget_options, fixed_options
 from app.agent.contracts import Understanding, strict_schema
 from app.agent.geo import airports_within
 from app.agent.guardrails import (INJECTION_MESSAGE, OFF_TOPIC_MESSAGE, RULES, leaks_prompt,
@@ -123,8 +124,7 @@ PRECOMPILED = {
     },
     "budget_per_person": {
         "text": "Qual è il budget a persona (volo+hotel)?",
-        "options": [{"label": "≤ 500 €", "value": 500}, {"label": "≤ 750 €", "value": 750},
-                    {"label": "≤ 1000 €", "value": 1000}, {"label": "≤ 1500 €", "value": 1500}],
+        "options": fixed_options(),  # replaced by budget_options() when the question is asked
     },
     "date_from": {
         "text": "In che periodo vuoi partire?",
@@ -177,13 +177,14 @@ def _nights(explicit, date_from: str | None, date_to: str | None) -> int:
         return 7
 
 _BRIEF_KEYS = ("date_from", "date_to", "window_from", "window_to", "trip_nights",
-               "dates_flexible", "adults", "children_ages", "budget_per_person", "min_stars",
+               "dates_flexible", "adults", "children_ages", "budget_per_person",
+               "budget_min_per_person", "min_stars",
                "preferred_hotels", "no_flight", "search_mode", "accommodation_type",
                "accommodation_area")
 # Answers that are applied as they are (question chips, coerced by the router).
 _ANSWER_FIELDS = {"trip_nights", "date_from", "budget_per_person", "adults", "min_stars"}
 # Accepted range of the numeric answers (budget per person in EUR; 0 stars = any category).
-_ANSWER_LIMITS = {"budget_per_person": (1, 100_000), "trip_nights": (1, 60),
+_ANSWER_LIMITS = {"budget_per_person": BUDGET_LIMITS, "trip_nights": (1, 60),
                   "adults": (1, 20), "min_stars": (0, 5)}
 # The same limits apply to the numbers the LLM writes in the BriefDelta (brief key -> field).
 _BRIEF_LIMITED = {"nights": "trip_nights", "adults": "adults",
@@ -217,7 +218,7 @@ async def read_message(llm, state, message: str, question: dict | None = None) -
     return await llm.complete_json(SYSTEM_PROMPT, "\n".join(parts), schema=Understanding)
 
 
-async def understand_node(state, llm) -> dict:
+async def understand_node(state, llm, providers=None) -> dict:
     """Start of every new turn (a resumed question goes to ``ask`` or ``choose`` instead)."""
     message = (state.get("last_message") or "").strip()
     if looks_like_injection(message):
@@ -252,7 +253,7 @@ async def understand_node(state, llm) -> dict:
         out["final_message"] = reply or CHAT_FALLBACK
         out["pending_question"] = None
         out["preferences_asked"] = bool(state.get("preferences_asked"))
-    return out
+    return await with_budget_options(state, out, llm, providers)
 
 
 # "posti migliori", "hotel più belli", "qualcosa di lusso": a quality request, not a new place.
@@ -284,6 +285,8 @@ def _refuse(message: str) -> dict:
 
 def _answer_value(field: str, value):
     """The chip value when it can be applied as it is, else None (free text to read)."""
+    if field == "budget_per_person" and budget_minimum(value) is not None:
+        return value.strip()  # a minimum ("1500+"): merge_brief stores it apart from the ceiling
     if field == "date_from":
         try:
             date.fromisoformat(str(value))
@@ -299,7 +302,7 @@ def _answer_value(field: str, value):
     return value if field == "budget_per_person" else int(value)
 
 
-async def ask_node(state, llm) -> dict:
+async def ask_node(state, llm, providers=None) -> dict:
     """Ask ``pending_question`` and stop the run; the next message resumes here with the
     answer: {"id", "value", "text", "search_mode", "accommodation_type"}."""
     question = state.get("pending_question") or {}
@@ -318,7 +321,16 @@ async def ask_node(state, llm) -> dict:
             delta = (await read_message(llm, state, text, question)).get("brief") or {}
         except Exception:
             log.warning("could not read the answer to %s", field, exc_info=True)
-    return merge_brief(state, delta, prefill)
+    return await with_budget_options(state, merge_brief(state, delta, prefill), llm, providers)
+
+
+async def with_budget_options(state, out: dict, llm, providers) -> dict:
+    """``out`` with the budget question options fitted to the destination and the period."""
+    question = out.get("pending_question") or {}
+    if question.get("id") == "budget_per_person":
+        out["pending_question"] = {**question,
+                                   "options": await budget_options({**state, **out}, llm, providers)}
+    return out
 
 
 def merge_brief(state, brief: dict, prefill: dict) -> dict:
@@ -382,6 +394,9 @@ def merge_brief(state, brief: dict, prefill: dict) -> dict:
         "adults": brief.get("adults") or state.get("adults") or 1,
         "children_ages": brief.get("children_ages") or state.get("children_ages") or [],
         "budget_per_person": parse_price(keep(brief.get("budget_per_person"), "budget_per_person")),
+        # A minimum budget has no ceiling; a new ceiling replaces it.
+        "budget_min_per_person": (state.get("budget_min_per_person")
+                                  if brief.get("budget_per_person") is None else None),
         "currency": "EUR", "min_stars": keep(brief.get("min_stars"), "min_stars"),
         # A named specific hotel pins WHERE to stay (plan derives the destination); both slots
         # are sticky so a later null re-extraction can't wipe them.
@@ -402,8 +417,13 @@ def merge_brief(state, brief: dict, prefill: dict) -> dict:
         # The two modes were validated and applied above; only answer fields are taken as
         # they are, so a forged answer_to cannot write any other state key.
         if k in _ANSWER_FIELDS and (v := _answer_value(k, v)) is not None:
+            if k == "budget_per_person":
+                low = budget_minimum(v)
+                out["budget_min_per_person"] = low
+                v = None if low else v
             out[k] = v
-    missing = [f for f in REQUIRED if not out.get(f)]
+    missing = [f for f in REQUIRED if not out.get(f)
+               and not (f == "budget_per_person" and out.get("budget_min_per_person"))]
     if missing:
         # Required questions always take priority over the optional hotel-category one.
         field = missing[0]

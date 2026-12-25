@@ -16,3 +16,9 @@ test("skips a non-numeric budget and an empty brief", () => {
   expect(briefSummary({ ...brief, budget_per_person: "tanto" as unknown as number }).join()).not.toMatch(/NaN|tanto/);
   expect(briefSummary(null)).toEqual([]);
 });
+
+test("shows a minimum budget without a ceiling", () => {
+  const out = briefSummary({ ...brief, budget_per_person: null, budget_min_per_person: 1500 }).join(" | ");
+  expect(out).toMatch(/da 1\.?500 € a testa/);
+  expect(out).not.toContain("max");
+});

@@ -33,6 +33,7 @@ class TravelState(TypedDict, total=False):
     adults: int
     children_ages: list
     budget_per_person: Optional[float]
+    budget_min_per_person: Optional[float]  # "1500 € o più": no ceiling
     currency: str
     min_stars: Optional[int]
     preferred_hotels: list

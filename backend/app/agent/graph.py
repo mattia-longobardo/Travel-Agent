@@ -54,8 +54,8 @@ def build_graph(llm, mcp, checkpointer=None, llm_fast=None, providers=None):
     if providers is None and mcp is not None:
         from app.agent.providers import ProviderRegistry
         providers = ProviderRegistry(mcp, only=("lastminute",))
-    async def _understand(s): return await understand_node(s, llm_fast)
-    async def _ask(s): return await ask_node(s, llm_fast)
+    async def _understand(s): return await understand_node(s, llm_fast, providers)
+    async def _ask(s): return await ask_node(s, llm_fast, providers)
     async def _plan(s): return await plan_node(s, llm_fast)
     async def _choose(s): return await choose_node(s, llm_fast)
     async def _flight(s): return await flight_node(s, providers)

@@ -18,6 +18,7 @@ from app.config import get_settings
 from app.models import Chat, Message, RunTelemetry, User
 from app.chat_titles import DEFAULT_CHAT_TITLE, generate_chat_title
 from app.agent import telemetry
+from app.agent.budget import budget_minimum
 from app.pricing import run_cost_usd
 from app.agent.stream import pending_question, run_graph_events
 from langgraph.types import Command
@@ -97,6 +98,8 @@ def _coerce_answer(value, field=None):
         return int(f) if f.is_integer() else f
     except ValueError:
         pass
+    if field == "budget_per_person" and budget_minimum(s) is not None:
+        return s  # "1500+": a minimum, not a ceiling of 1500
     if field in _NUMERIC_FIELDS:
         m = _NUM_IN_TEXT.search(s)
         if m:
