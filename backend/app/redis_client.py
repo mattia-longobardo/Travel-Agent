@@ -1,5 +1,9 @@
+import secrets
+import time
+
 import redis.asyncio as redis
 from fastapi import HTTPException
+
 from app.config import get_settings
 
 _settings = get_settings()
@@ -30,11 +34,23 @@ def get_cache_redis() -> redis.Redis:
 
 
 async def over_rate(client: redis.Redis, key: str, limit: int, window: int) -> bool:
-    """Fixed window per key: True for each call after ``limit`` calls in ``window`` seconds."""
-    # One MULTI/EXEC: a crash between INCR and EXPIRE cannot leave a key without a TTL.
+    """Sliding window per key: True when ``limit`` calls were accepted in the last ``window`` seconds.
+
+    A sorted set of accepted calls (score = time). A call over the limit is removed again, so
+    rejected calls do not extend the block, and concurrent calls never accept more than ``limit``.
+    """
+    # ":sw": the fixed-window counters were strings under the bare key (WRONGTYPE for ZADD).
+    zkey, now = f"{key}:sw", time.time()
+    member = f"{now}:{secrets.token_hex(4)}"
+    # One MULTI/EXEC: a crash between the commands cannot leave a key without a TTL.
     async with client.pipeline(transaction=True) as pipe:
-        count, _ = await pipe.incr(key).expire(key, window, nx=True).execute()
-    return count > limit
+        _, _, count, _ = await (pipe.zremrangebyscore(zkey, "-inf", now - window)
+                                .zadd(zkey, {member: now}).zcard(zkey)
+                                .expire(zkey, window).execute())
+    if count > limit:
+        await client.zrem(zkey, member)
+        return True
+    return False
 
 
 async def check_rate(client: redis.Redis, key: str, limit: int, window: int) -> None:

@@ -93,7 +93,7 @@ async def test_email_cooldown_one_email_per_window(app_client, redis, sent):
 
 async def test_email_daily_limit(app_client, redis, sent):
     for _ in range(auth.RESET_LIMIT_PER_DAY + 1):
-        await redis.delete("travel:pwreset:cooldown:2", "travel:pwreset:b@x")
+        await redis.delete("travel:pwreset:cooldown:2", "travel:pwreset:b@x:sw")
         await app_client.post("/api/auth/password-reset/request", json={"email": "b@x"})
     assert len(sent) == auth.RESET_LIMIT_PER_DAY
 

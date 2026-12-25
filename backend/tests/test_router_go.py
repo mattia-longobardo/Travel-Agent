@@ -132,6 +132,6 @@ async def test_go_checkout_rate_limited_per_user(monkeypatch):
         await go.go_checkout(**ctx, **args)
     assert exc.value.status_code == 429
     assert len(minted) == go.CHECKOUT_LIMIT
-    assert 0 < await ctx["redis"].ttl("travel:go_checkout:1") <= go.CHECKOUT_WINDOW
+    assert 0 < await ctx["redis"].ttl("travel:go_checkout:1:sw") <= go.CHECKOUT_WINDOW
     other = dict(ctx, user=type("U", (), {"id": 2})())  # the limit is per user
     assert (await go.go_checkout(**other, **args)).status_code == 302
