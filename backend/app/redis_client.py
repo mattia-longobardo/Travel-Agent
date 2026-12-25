@@ -31,9 +31,9 @@ def get_cache_redis() -> redis.Redis:
 
 async def over_rate(client: redis.Redis, key: str, limit: int, window: int) -> bool:
     """Fixed window per key: True for each call after ``limit`` calls in ``window`` seconds."""
-    count = await client.incr(key)
-    if count == 1:
-        await client.expire(key, window)
+    # One MULTI/EXEC: a crash between INCR and EXPIRE cannot leave a key without a TTL.
+    async with client.pipeline(transaction=True) as pipe:
+        count, _ = await pipe.incr(key).expire(key, window, nx=True).execute()
     return count > limit
 
 
