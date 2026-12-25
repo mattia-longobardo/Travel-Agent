@@ -193,6 +193,16 @@ test("a message the server never took shows an error, drops its bubble and repor
   expect(result.current.sending).toBe(false);
 });
 
+test("a 429 shows the rate limit message", async () => {
+  vi.spyOn(geo, "getCoords").mockResolvedValue(null);
+  vi.spyOn(sse, "streamChat").mockRejectedValue(
+    Object.assign(new Error("POST /api/chats/1/messages -> 429"), { status: 429 }));
+  const { result } = renderHook(() => useChat(1));
+  await act(async () => { await result.current.send("Lisbona a marzo"); });
+  expect(result.current.error).toMatch(/troppi messaggi/);
+  expect(result.current.messages).toHaveLength(0);
+});
+
 test("a stream cut after the first event keeps the bubble and reports true", async () => {
   vi.spyOn(geo, "getCoords").mockResolvedValue(null);
   vi.spyOn(sse, "streamChat").mockImplementation(async (_u, _p, onEvent) => {

@@ -3,6 +3,7 @@
 the destination and the period gives brackets that fit its prices; otherwise, or when the
 search finds no price, the fixed brackets apply."""
 import asyncio
+import contextvars
 import dataclasses
 import logging
 import math
@@ -10,6 +11,8 @@ import re
 import statistics
 
 from app.agent.nodes.search_nodes import query_for
+from app.config import get_settings
+from app.redis_client import get_redis, over_rate
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +23,18 @@ MIN_PRICES = 3  # fewer prices than this cannot give brackets
 _MIN_ANSWER = re.compile(r"^\s*(\d{1,6})\s*\+\s*$")
 _CAPABILITIES = {"flight_only": ("search_flights",), "hotel_only": ("search_stays",),
                  "flight_hotel": ("search_flights", "search_stays")}
+# User of the agent run (set by app/routers/agent.py): key of the quick search rate limit.
+run_user_id: contextvars.ContextVar[int | None] = contextvars.ContextVar("budget_run_user", default=None)
+
+
+async def _quick_search_allowed() -> bool:
+    """False past the per-user limit of quick searches. A run without a user has no limit."""
+    user_id = run_user_id.get()
+    if user_id is None:
+        return True
+    s = get_settings()
+    return not await over_rate(get_redis(), f"travel:budget_search:{user_id}",
+                               s.budget_search_rate_limit, s.budget_search_rate_window_secs)
 
 
 def budget_minimum(value) -> float | None:
@@ -81,6 +96,9 @@ async def budget_options(state: dict, llm, providers) -> list[dict]:
     if state.get("no_flight"):
         mode = "hotel_only"
     try:
+        if not await _quick_search_allowed():
+            log.info("quick budget search rate limited, fixed brackets used")
+            return fixed_options()
         dests = (await _resolve_concrete(llm, hint))[:1]
         if not dests:
             return fixed_options()

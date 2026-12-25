@@ -14,6 +14,7 @@ from app.security import hash_password
 from app.db import get_session
 from app.sessions import SessionStore
 from app.deps import get_session_store
+from app.redis_client import get_redis
 
 @pytest.fixture
 async def app_client():
@@ -37,6 +38,7 @@ async def app_client():
             yield s
     app.dependency_overrides[get_session] = _get_session
     app.dependency_overrides[get_session_store] = lambda: store
+    app.dependency_overrides[get_redis] = lambda: redis
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="https://t") as c:
         yield c

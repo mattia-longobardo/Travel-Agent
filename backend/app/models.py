@@ -79,6 +79,9 @@ class RunTelemetry(Base):
     # app/checkpoint_retention.py). A deleted user still takes its rows with it.
     chat_id: Mapped[int] = mapped_column(Integer, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    # Owner of the chat at run time (user_id is who ran it, e.g. on a shared chat): analytics
+    # attribute the run to it after the chat is deleted. NULL on rows before b7.
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     node_path: Mapped[list] = mapped_column(JSON, default=list)
     prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)

@@ -18,7 +18,9 @@ from app.config import get_settings
 from app.models import Chat, Message, RunTelemetry, User
 from app.chat_titles import DEFAULT_CHAT_TITLE, generate_chat_title
 from app.agent import telemetry
+from app.agent import budget
 from app.agent.budget import budget_minimum
+from app.redis_client import check_rate, get_redis
 from app.pricing import run_cost_usd
 from app.agent.stream import pending_question, run_graph_events
 from langgraph.types import Command
@@ -141,12 +143,16 @@ async def _graph_input(graph, chat_id: int, body: MessageIn):
 async def post_message(chat_id: int, body: MessageIn,
                        db: AsyncSession = Depends(get_session),
                        user: User = Depends(get_current_user),
-                       graph = Depends(get_graph)):
+                       graph = Depends(get_graph),
+                       redis = Depends(get_redis)):
     perm = await user_chat_permission(db, chat_id, user)
     if perm is None:
         raise HTTPException(404, "Not found")
     if perm == "read":
         raise HTTPException(403, "Read-only")
+    settings = get_settings()
+    await check_rate(redis, f"travel:agent:{user.id}", settings.agent_rate_limit,
+                     settings.agent_rate_window_secs)
     has_messages = (await db.execute(
         select(Message.id).where(Message.chat_id == chat_id).limit(1)
     )).first() is not None
@@ -158,9 +164,11 @@ async def post_message(chat_id: int, body: MessageIn,
     # and resumes (polls until it clears) instead of seeing an idle screen and assuming the
     # search was lost. For an answered question, also clear it now so a mid-run reload does
     # not re-ask it. Persisted independently of the (possibly still-running) graph.
+    owner_id = None
     async with SessionLocal() as db0:
         chat0 = await db0.get(Chat, chat_id)
         if chat0 is not None:
+            owner_id = chat0.owner_id
             patch = {"run_active": True}
             if body.answer_to:
                 patch["pending_question"] = None
@@ -196,6 +204,7 @@ async def post_message(chat_id: int, body: MessageIn,
         cancelled, so its persistence in `finally` always runs cleanly."""
         acc = {"events": [], "final_message": "", "ranked": [], "brief": None, "question": None}
         tok = telemetry.start_run()
+        budget.run_user_id.set(user_id)
         t0 = time.monotonic()
         err = None
         stopped = False
@@ -274,7 +283,7 @@ async def post_message(chat_id: int, body: MessageIn,
             usage = telemetry.snapshot()
             telemetry.reset(tok)
             try:
-                await _persist_run(chat_id, user_id, model_name, superseded, stopped, brief,
+                await _persist_run(chat_id, user_id, owner_id, model_name, superseded, stopped, brief,
                                    question, final_message, ranked, events, node_path, usage,
                                    latency_ms, err)
             except (StaleDataError, IntegrityError):
@@ -311,7 +320,7 @@ async def post_message(chat_id: int, body: MessageIn,
     return StreamingResponse(gen(), media_type="text/event-stream")
 
 
-async def _persist_run(chat_id, user_id, model_name, superseded, stopped, brief, question,
+async def _persist_run(chat_id, user_id, owner_id, model_name, superseded, stopped, brief, question,
                        final_message, ranked, events, node_path, usage, latency_ms, err):
     """Store the run outcome: chat params, assistant message and telemetry."""
     async with SessionLocal() as db2:
@@ -330,7 +339,7 @@ async def _persist_run(chat_id, user_id, model_name, superseded, stopped, brief,
             db2.add(m); await db2.flush(); msg_id = m.id
         try:
             db2.add(RunTelemetry(
-                chat_id=chat_id, user_id=user_id, message_id=msg_id,
+                chat_id=chat_id, user_id=user_id, owner_id=owner_id, message_id=msg_id,
                 node_path=node_path,
                 prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"],
                 total_tokens=usage["total_tokens"], latency_ms=latency_ms,

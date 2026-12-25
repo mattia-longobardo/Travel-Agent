@@ -103,3 +103,25 @@ async def test_budget_question_gets_the_quick_search_options(monkeypatch):
     providers = _Providers({"search_flights": [100], "search_stays": [200, 400, 600, 800]})
     out = await with_budget_options(_STATE, out, None, providers)
     assert out["pending_question"]["options"][-1]["value"] == "850+"
+
+
+async def test_quick_search_past_the_user_limit_uses_the_fixed_brackets(monkeypatch):
+    import types
+    import fakeredis.aioredis
+    monkeypatch.setattr("app.agent.nodes.plan._resolve_concrete", _resolve)
+    monkeypatch.setattr(budget, "get_redis", lambda r=fakeredis.aioredis.FakeRedis(): r)
+    monkeypatch.setattr(budget, "get_settings", lambda: types.SimpleNamespace(
+        budget_search_rate_limit=2, budget_search_rate_window_secs=60))
+    prices = {"search_flights": [100, 120, 140], "search_stays": [200, 400, 600, 800, 1000]}
+    tok = budget.run_user_id.set(1)
+    try:
+        providers = _Providers(prices)
+        assert await budget_options(_STATE, None, providers) != fixed_options()
+        assert await budget_options(_STATE, None, providers) != fixed_options()
+        calls = len(providers.calls)
+        assert await budget_options(_STATE, None, providers) == fixed_options()
+        assert len(providers.calls) == calls  # no provider search past the limit
+        budget.run_user_id.set(2)  # another user has its own limit
+        assert await budget_options(_STATE, None, providers) != fixed_options()
+    finally:
+        budget.run_user_id.reset(tok)
