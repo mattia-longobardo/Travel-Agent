@@ -14,8 +14,8 @@ test("renders an empty state without daily costs", () => {
 });
 
 test("renders the daily cost chart", () => {
-  render(<AnalyticsCostChart data={[{ day: "2026-06-01", runs: 2, successes: 2, errors: 0,
-    cancelled: 0, tokens: 120, avg_latency_ms: 300, estimated_cost_usd: 0.004, has_unpriced: true }]} />);
+  render(<AnalyticsCostChart data={[{ day: "2026-06-01", runs: 2, tokens: 120,
+    estimated_cost_usd: 0.004, has_unpriced: true }]} />);
   expect(screen.getByRole("img")).toHaveAccessibleName("Costo stimato per giorno: totale $0.004000 (parziale) nel periodo.");
   expect(screen.getByRole("cell", { name: "$0.004000 (parziale)" })).toBeInTheDocument();
 });

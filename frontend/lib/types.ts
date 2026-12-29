@@ -193,61 +193,18 @@ export interface ChatGroup {
   name: string;
 }
 
-export type AnalyticsOutcome = "success" | "error" | "cancelled";
-export type AnalyticsDay = {
-  day: string; runs: number; successes: number; errors: number; cancelled: number;
-  tokens: number; avg_latency_ms: number; estimated_cost_usd: number; has_unpriced: boolean;
-};
-export type AnalyticsOverview = {
-  total_chats: number; total_users: number; total_messages: number; total_runs: number;
-  total_prompt_tokens: number; total_completion_tokens: number; total_tokens: number;
-  avg_latency_ms: number; total_successes: number; total_errors: number; total_cancelled: number;
-  success_rate: number; error_rate: number; estimated_cost_usd: number; has_unpriced: boolean;
-  by_day: AnalyticsDay[];
-};
-export type AnalyticsPath = { path: string[]; count: number; avg_latency_ms: number; avg_tokens: number };
-export type AnalyticsChatRow = {
-  chat_id: number; title: string; owner_id: number; owner_username: string;
-  created_at: string; last_message_at: string | null;
-  message_count: number; run_count: number; total_tokens: number; avg_latency_ms: number;
-  estimated_cost_usd: number; has_unpriced: boolean;
-  success_count: number; error_count: number; cancelled_count: number; success_rate: number;
-};
-export type AnalyticsChatsPage = { items: AnalyticsChatRow[]; total: number; page: number; page_size: number };
-export type AnalyticsModelRow = {
+/** LLM cost of one day (admin "Costi" page). */
+export type CostDay = { day: string; runs: number; tokens: number; estimated_cost_usd: number; has_unpriced: boolean };
+export type CostModelRow = {
   model: string | null; runs: number; prompt_tokens: number; completion_tokens: number;
-  total_tokens: number; avg_latency_ms: number; successes: number; errors: number; cancelled: number;
-  success_rate: number; cost_usd: number | null; cost_per_run_usd: number | null;
+  total_tokens: number; cached_tokens: number; cost_usd: number | null; cost_per_run_usd: number | null;
 };
-export type ModelsResult = { items: AnalyticsModelRow[]; total_cost_usd: number; has_unpriced: boolean };
-export type AnalyticsErrorRow = {
-  created_at: string; chat_id: number; chat_title: string; owner_username: string;
-  model: string | null; error: string | null; latency_ms: number;
+export type ModelsResult = { items: CostModelRow[]; total_cost_usd: number; has_unpriced: boolean };
+export type CostsResult = {
+  runs: number; prompt_tokens: number; completion_tokens: number; total_tokens: number;
+  estimated_cost_usd: number; has_unpriced: boolean; by_day: CostDay[]; models: CostModelRow[];
 };
-export type ErrorsResult = { items: AnalyticsErrorRow[]; total: number; page: number; page_size: number };
-export type AnalyticsOwner = { id: number; username: string };
-export type RunSpan = {
-  kind: "node" | "mcp" | "llm"; name: string; start_ms: number; ms: number; ok: boolean;
-  provider?: string; error?: string; cache?: string;
-};
-
-export type AnalyticsChatDetail = {
-  range: string;
-  chat: { id: number; title: string; owner_username: string; created_at: string };
-  messages: { role: "user" | "assistant"; content: string; created_at: string; tool_calls: unknown | null }[];
-  runs: {
-    created_at: string; node_path: string[]; total_tokens: number; latency_ms: number;
-    model: string | null; cost_usd: number | null; ok: boolean; error: string | null;
-    outcome: AnalyticsOutcome;
-    /** Timed steps of the run; null on runs recorded before v0.3.0. */
-    spans?: RunSpan[] | null;
-  }[];
-  stats: {
-    message_count: number; run_count: number; total_tokens: number; avg_latency_ms: number;
-    prompt_tokens: number; completion_tokens: number; estimated_cost_usd: number; has_unpriced: boolean;
-    success_count: number; error_count: number; cancelled_count: number; success_rate: number;
-  };
-};
+export type CostOwner = { id: number; username: string };
 
 export interface StoredMessage {
   id: number;

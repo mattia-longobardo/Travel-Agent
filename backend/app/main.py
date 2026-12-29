@@ -11,6 +11,7 @@ from app.deps import get_mcp, require_admin, set_checkpointer
 from app.checkpoint_retention import retention_loop
 from app.bootstrap import clear_stale_run_flags, ensure_admin
 from app.pricing import refresh_pricing
+from app.tracing import setup_tracing
 
 log = logging.getLogger(__name__)
 MCP_HEALTH_TTL = 30.0  # seconds
@@ -61,6 +62,7 @@ async def _postgres_checkpointer(conninfo: str):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    setup_tracing()
     async with SessionLocal() as db:
         await ensure_admin(db, settings)
         await clear_stale_run_flags(db)
@@ -80,8 +82,11 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    # FastAPI's native HTTP spans are off: Phoenix gets only the chat traces (app/tracing.py),
+    # not the health checks and page requests.
     app = FastAPI(title="Travel Agent API", lifespan=lifespan,
-                  docs_url="/api/docs", openapi_url="/api/openapi.json")
+                  docs_url="/api/docs", openapi_url="/api/openapi.json",
+                  telemetry={"tracing": False, "metrics": False, "logs": False})
 
     @app.get("/api/health")
     async def health():
