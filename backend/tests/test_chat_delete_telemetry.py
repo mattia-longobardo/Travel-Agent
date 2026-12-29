@@ -78,9 +78,9 @@ async def _telemetry_count(sm, chat_id):
 
 
 async def _overview_runs(c):
-    r = await c.get("/api/admin/analytics/overview?range=all")
+    r = await c.get("/api/admin/costs?range=all")
     assert r.status_code == 200, r.text
-    return r.json()["total_runs"]
+    return r.json()["runs"]
 
 
 @pytest.mark.asyncio
@@ -93,7 +93,7 @@ async def test_delete_chat_keeps_telemetry(fk_client):
     assert r.status_code == 200, r.text
     assert (await c.get(f"/api/chats/{cid}")).status_code == 404
     assert await _telemetry_count(c._sm, cid) == 1
-    assert await _overview_runs(c) == 1  # the analytics still count the run
+    assert await _overview_runs(c) == 1  # the costs still count the run
 
 
 @pytest.mark.asyncio
@@ -109,9 +109,7 @@ async def test_empty_trash_keeps_telemetry(fk_client):
     assert (await c.get("/api/chats?status=trashed")).json() == []
     assert await _telemetry_count(c._sm, cid) == 1
     me = (await c.get("/api/me")).json()["id"]
-    assert (await c.get(f"/api/admin/analytics/overview?range=all&user_id={me}")).json()["total_runs"] == 1
-    errors = await c.get("/api/admin/analytics/errors?range=all")
-    assert errors.status_code == 200, errors.text
+    assert (await c.get(f"/api/admin/costs?range=all&user_id={me}")).json()["runs"] == 1
 
 
 @pytest.mark.asyncio

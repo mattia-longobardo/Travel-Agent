@@ -137,15 +137,15 @@ async def test_run_on_a_deleted_shared_chat_stays_with_the_owner(telemetry_clien
     await _login(c, "e@x")
     assert (await c.post(f"/api/chats/{cid}/messages", json={"content": "a"})).status_code == 200
     await _login(c, "r@x")
-    before = (await c.get("/api/admin/analytics/overview?range=all")).json()["total_runs"]
-    assert (await c.get(f"/api/admin/analytics/overview?range=all&user_id={bob}")).json()["total_runs"] == 1
+    before = (await c.get("/api/admin/costs?range=all")).json()["runs"]
+    assert (await c.get(f"/api/admin/costs?range=all&user_id={bob}")).json()["runs"] == 1
     await _login(c, "b@x")
     assert (await c.request("DELETE", f"/api/chats/{cid}")).status_code == 200
     await _login(c, "r@x")
     async with c._sm() as db:
         row = (await db.execute(select(RunTelemetry))).scalar_one()
     assert row.owner_id == bob and row.user_id != bob
-    assert (await c.get("/api/admin/analytics/overview?range=all")).json()["total_runs"] == before
-    assert (await c.get(f"/api/admin/analytics/overview?range=all&user_id={bob}")).json()["total_runs"] == 1
-    owners = {o["username"] for o in (await c.get("/api/admin/analytics/owners")).json()}
+    assert (await c.get("/api/admin/costs?range=all")).json()["runs"] == before
+    assert (await c.get(f"/api/admin/costs?range=all&user_id={bob}")).json()["runs"] == 1
+    owners = {o["username"] for o in (await c.get("/api/admin/costs/owners")).json()}
     assert owners == {"bob"}  # only deleted chats, still in the report; eve is not an owner

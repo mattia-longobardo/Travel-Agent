@@ -2,11 +2,11 @@
 
 import { useReducedMotion } from "framer-motion";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { AnalyticsDay } from "@/lib/types";
+import type { CostDay } from "@/lib/types";
 import { bucketDays, GRANULARITY_LABEL } from "@/lib/chartData";
 import { AXIS_TICK, ChartDataTable, ChartTooltip, fmtInt, fmtUsd } from "@/components/admin/ChartParts";
 
-export function AnalyticsCostChart({ data }: { data: AnalyticsDay[] }) {
+export function AnalyticsCostChart({ data }: { data: CostDay[] }) {
   const reducedMotion = useReducedMotion();
   if (!data.length) return <p className="py-10 text-center text-sm text-muted-foreground">Nessun dato nel periodo.</p>;
   const buckets = bucketDays(data);
@@ -24,7 +24,7 @@ export function AnalyticsCostChart({ data }: { data: AnalyticsDay[] }) {
               interval="preserveStartEnd" minTickGap={16} />
             <YAxis width={54} tickFormatter={(v: number) => `$${v.toFixed(v < 0.01 ? 3 : 2)}`}
               tick={AXIS_TICK} tickLine={false} axisLine={false} />
-            <Tooltip content={<ChartTooltip kind="cost" />} cursor={{ fill: "var(--muted)" }} />
+            <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--muted)" }} />
             <Bar dataKey="estimated_cost_usd" name="Costo stimato" fill="var(--chart-1)" radius={[3, 3, 0, 0]}
               isAnimationActive={!reducedMotion} />
           </BarChart>

@@ -12,6 +12,7 @@ import asyncio
 import logging
 import time
 
+from app import tracing
 from app.agent import telemetry
 from app.agent.search_cache import SearchCache
 
@@ -49,7 +50,10 @@ async def cached_call(mcp, tool: str, args: dict, sem: asyncio.Semaphore,
     t0 = time.monotonic()
     provider = tool.partition("__")[0]
     try:
-        raw, outcome = await get_search_cache().get_or_call(tool, args, call)
+        with tracing.tool_span(tool, args) as span:
+            raw, outcome = await get_search_cache().get_or_call(tool, args, call)
+            span.set_attribute("travel.search_cache", outcome)
+            tracing.set_output(raw)
     except Exception as exc:
         while isinstance(exc, BaseExceptionGroup) and exc.exceptions:  # anyio TaskGroup wrapper
             exc = exc.exceptions[0]

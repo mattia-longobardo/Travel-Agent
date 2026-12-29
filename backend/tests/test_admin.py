@@ -87,8 +87,8 @@ async def test_delete_user_cascades_their_chats(app_client):
     users = (await app_client.get("/api/admin/users")).json()["items"]
     bob = next(u for u in users if u["username"] == "bob")
     assert (await app_client.delete(f"/api/admin/users/{bob['id']}")).status_code == 204
-    remaining = (await app_client.get(f"/api/admin/analytics/chats?user_id={bob['id']}")).json()
-    assert remaining["items"] == []
+    owners = (await app_client.get("/api/admin/costs/owners")).json()
+    assert bob["id"] not in {o["id"] for o in owners}  # no chat left
 
 
 @pytest.mark.asyncio
@@ -230,4 +230,5 @@ async def test_bulk_delete_cascades(app_client):
     r = await app_client.post("/api/admin/users/bulk",
                               json={"action": "delete", "user_ids": [bob["id"]]})
     assert r.json()["affected"] == 1
-    assert (await app_client.get(f"/api/admin/analytics/chats?user_id={bob['id']}")).json()["items"] == []
+    owners = (await app_client.get("/api/admin/costs/owners")).json()
+    assert bob["id"] not in {o["id"] for o in owners}  # no chat left

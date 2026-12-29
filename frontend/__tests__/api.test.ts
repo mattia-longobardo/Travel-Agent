@@ -1,4 +1,4 @@
-import { listChats, createChat, getMessages, listChatGroups, setChatStatus, shareChat, adminListUsers, adminUsersCsvUrl, adminChats, adminChatsCsvUrl, adminModels } from "@/lib/api";
+import { listChats, createChat, getMessages, listChatGroups, setChatStatus, shareChat, adminListUsers, adminUsersCsvUrl } from "@/lib/api";
 
 function mockFetch(status: number, body: unknown) {
   return vi.fn().mockResolvedValue({
@@ -76,55 +76,20 @@ test("emptyTrash POSTs to /api/chats/empty-trash", async () => {
   expect(url).toBe("/api/chats/empty-trash"); expect(opts.method).toBe("POST");
 });
 
-test("adminOverview GETs the overview endpoint", async () => {
-  const f = mockFetch(200, { total_chats: 1 });
+test("adminCosts sends range and user filter", async () => {
+  const f = mockFetch(200, { runs: 0 });
   vi.stubGlobal("fetch", f);
-  const { adminOverview } = await import("@/lib/api");
-  await adminOverview();
-  expect(f).toHaveBeenCalledWith("/api/admin/analytics/overview", expect.objectContaining({ credentials: "include" }));
+  const { adminCosts } = await import("@/lib/api");
+  await adminCosts("7d", 3);
+  expect(f).toHaveBeenCalledWith("/api/admin/costs?range=7d&user_id=3", expect.objectContaining({ credentials: "include" }));
 });
 
-test("adminPaths GETs the paths endpoint", async () => {
-  const f = mockFetch(200, { paths: [] });
-  vi.stubGlobal("fetch", f);
-  const { adminPaths } = await import("@/lib/api");
-  await adminPaths();
-  expect(f).toHaveBeenCalledWith("/api/admin/analytics/paths", expect.objectContaining({ credentials: "include" }));
-});
-
-test("adminChats builds the sort/order query string", async () => {
+test("adminCostOwners GETs the owners endpoint", async () => {
   const f = mockFetch(200, []);
   vi.stubGlobal("fetch", f);
-  const { adminChats } = await import("@/lib/api");
-  await adminChats({ sort: "last_message_at", order: "desc" });
-  const [url] = f.mock.calls[0];
-  expect(url).toBe("/api/admin/analytics/chats?sort=last_message_at&order=desc");
-});
-
-test("adminChats adds the user_id filter", async () => {
-  const f = mockFetch(200, []);
-  vi.stubGlobal("fetch", f);
-  const { adminChats } = await import("@/lib/api");
-  await adminChats({ user_id: 7 });
-  const [url] = f.mock.calls[0];
-  expect(url).toBe("/api/admin/analytics/chats?user_id=7");
-});
-
-test("adminChats with no args hits the bare endpoint", async () => {
-  const f = mockFetch(200, []);
-  vi.stubGlobal("fetch", f);
-  const { adminChats } = await import("@/lib/api");
-  await adminChats();
-  const [url] = f.mock.calls[0];
-  expect(url).toBe("/api/admin/analytics/chats");
-});
-
-test("adminChatDetail propagates the analytics range", async () => {
-  const f = mockFetch(200, {});
-  vi.stubGlobal("fetch", f);
-  const { adminChatDetail } = await import("@/lib/api");
-  await adminChatDetail(42, "7d");
-  expect(f).toHaveBeenCalledWith("/api/admin/analytics/chats/42?range=7d", expect.objectContaining({ credentials: "include" }));
+  const { adminCostOwners } = await import("@/lib/api");
+  await adminCostOwners();
+  expect(f).toHaveBeenCalledWith("/api/admin/costs/owners", expect.objectContaining({ credentials: "include" }));
 });
 
 test("adminListUsers builds query string and returns envelope", async () => {
@@ -151,26 +116,4 @@ test("adminCreateUser POSTs new user", async () => {
   const [url, opts] = f.mock.calls[0];
   expect(url).toBe("/api/admin/users"); expect(opts.method).toBe("POST");
   expect(JSON.parse(opts.body)).toEqual({ username: "carl", email: "c@x", password: "pw", is_admin: false });
-});
-
-test("adminChats sends query and returns envelope", async () => {
-  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(JSON.stringify({ items: [], total: 0, page: 1, page_size: 50 }), { status: 200 }) as Response);
-  const r = await adminChats({ q: "rom", range: "7d", page: 1, sort: "total_tokens", order: "desc" });
-  const url = spy.mock.calls[0][0] as string;
-  expect(url).toContain("/api/admin/analytics/chats?");
-  expect(url).toContain("q=rom");
-  expect(url).toContain("range=7d");
-  expect(r.total).toBe(0);
-  spy.mockRestore();
-});
-
-test("adminChatsCsvUrl + adminModels build URLs", async () => {
-  expect(adminChatsCsvUrl({ q: "x", range: "30d" }))
-    .toBe("/api/admin/analytics/chats/export.csv?q=x&range=30d");
-  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(JSON.stringify({ items: [], total_cost_usd: 0, has_unpriced: false }), { status: 200 }) as Response);
-  await adminModels("90d");
-  expect(spy.mock.calls[0][0]).toContain("/api/admin/analytics/models?range=90d");
-  spy.mockRestore();
 });

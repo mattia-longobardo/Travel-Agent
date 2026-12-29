@@ -17,6 +17,7 @@ from app.chat_access import user_chat_permission
 from app.config import get_settings
 from app.models import Chat, Message, RunTelemetry, User
 from app.chat_titles import DEFAULT_CHAT_TITLE, generate_chat_title
+from app import tracing
 from app.agent import telemetry
 from app.agent import budget
 from app.agent.budget import budget_minimum
@@ -280,6 +281,8 @@ async def post_message(chat_id: int, body: MessageIn,
                     agent = ev.get("agent")
                     if agent and (not node_path or node_path[-1] != agent):
                         node_path.append(agent)
+            tracing.set_output(final_message or question or "",
+                               None if stopped else err)  # a user stop is not a failure
             usage = telemetry.snapshot()
             telemetry.reset(tok)
             try:
@@ -296,7 +299,12 @@ async def post_message(chat_id: int, body: MessageIn,
                     pass
             await queue.put(DONE)
 
-    task = asyncio.create_task(run_and_persist())
+    async def traced_run():
+        # One Phoenix trace per turn, grouped by chat (session); no-op without Phoenix.
+        with tracing.chat_turn(chat_id, user_id, body.content or body.refine_text):
+            await run_and_persist()
+
+    task = asyncio.create_task(traced_run())
     _BACKGROUND_RUNS.add(task)
     task.add_done_callback(_BACKGROUND_RUNS.discard)
 

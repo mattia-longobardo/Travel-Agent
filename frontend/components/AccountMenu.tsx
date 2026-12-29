@@ -58,10 +58,10 @@ export function AccountMenu({ user }: { user: Me | null }) {
             </button>
           )}
           {user?.is_admin && (
-            <button type="button" role="menuitem" onClick={() => router.push("/admin/analytics")}
+            <button type="button" role="menuitem" onClick={() => router.push("/admin/costs")}
               className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent">
               <BarChart3 aria-hidden="true" className="size-4" />
-              Analytics
+              Costi
             </button>
           )}
           <button type="button" role="menuitem" onClick={doLogout}

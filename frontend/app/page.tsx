@@ -151,8 +151,8 @@ function AppSidebar({ user, chats, groups, view, activeChatId, actions, onNew, o
         <ViewTab active={view === "archived"} label="Archivio" icon={Archive} onClick={() => onView("archived")} />
         <ViewTab active={view === "trashed"} label="Cestino" icon={Trash2} onClick={() => onView("trashed")} />
         {user?.is_admin && (
-          <a href="/admin/analytics" className="flex items-center gap-3 rounded-[3px] px-2 py-2 text-sm font-semibold text-muted-foreground hover:bg-accent hover:text-foreground">
-            <BarChart3 aria-hidden="true" className="size-4" /> Analytics
+          <a href="/admin/costs" className="flex items-center gap-3 rounded-[3px] px-2 py-2 text-sm font-semibold text-muted-foreground hover:bg-accent hover:text-foreground">
+            <BarChart3 aria-hidden="true" className="size-4" /> Costi
           </a>
         )}
         <AccountMenu user={user} />

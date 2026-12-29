@@ -1,14 +1,9 @@
 import type {
-  AnalyticsChatDetail,
-  AnalyticsChatsPage,
-  AnalyticsOverview,
-  AnalyticsOwner,
-  AnalyticsPath,
   ChatGroup,
   ChatSummary,
-  ErrorsResult,
+  CostOwner,
+  CostsResult,
   Me,
-  ModelsResult,
   StoredMessage,
 } from "./types";
 
@@ -154,36 +149,12 @@ export function adminListGroups(): Promise<{ id: number; name: string }[]> {
   return json<{ id: number; name: string }[]>("/api/admin/groups");
 }
 
-export function adminOverview(range?: string, userId?: number): Promise<AnalyticsOverview> {
-  return json<AnalyticsOverview>("/api/admin/analytics/overview" + usersQs({ range, user_id: userId } as Record<string, unknown>));
+export function adminCosts(range?: string, userId?: number): Promise<CostsResult> {
+  return json<CostsResult>("/api/admin/costs" + usersQs({ range, user_id: userId } as Record<string, unknown>));
 }
 
-export function adminPaths(range?: string, userId?: number): Promise<{ paths: AnalyticsPath[] }> {
-  return json<{ paths: AnalyticsPath[] }>("/api/admin/analytics/paths" + usersQs({ range, user_id: userId } as Record<string, unknown>));
-}
-
-export function adminChats(query: { q?: string; user_id?: number; range?: string; sort?: string; order?: string; page?: number; page_size?: number } = {}): Promise<AnalyticsChatsPage> {
-  return json<AnalyticsChatsPage>("/api/admin/analytics/chats" + usersQs(query as Record<string, unknown>));
-}
-
-export function adminModels(range?: string, userId?: number): Promise<ModelsResult> {
-  return json<ModelsResult>("/api/admin/analytics/models" + usersQs({ range, user_id: userId } as Record<string, unknown>));
-}
-
-export function adminErrors(query: { range?: string; model?: string; user_id?: number; page?: number; page_size?: number } = {}): Promise<ErrorsResult> {
-  return json<ErrorsResult>("/api/admin/analytics/errors" + usersQs(query as Record<string, unknown>));
-}
-
-export function adminAnalyticsOwners(): Promise<AnalyticsOwner[]> {
-  return json<AnalyticsOwner[]>("/api/admin/analytics/owners");
-}
-
-export function adminChatsCsvUrl(filters: { q?: string; user_id?: number; range?: string; sort?: string; order?: string } = {}): string {
-  return "/api/admin/analytics/chats/export.csv" + usersQs(filters as Record<string, unknown>);
-}
-
-export function adminChatDetail(id: number, range?: string): Promise<AnalyticsChatDetail> {
-  return json<AnalyticsChatDetail>(`/api/admin/analytics/chats/${id}` + usersQs({ range }));
+export function adminCostOwners(): Promise<CostOwner[]> {
+  return json<CostOwner[]>("/api/admin/costs/owners");
 }
 
 export async function emptyTrash(): Promise<void> {

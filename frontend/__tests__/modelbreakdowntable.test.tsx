@@ -3,11 +3,9 @@ import { ModelBreakdownTable } from "@/components/admin/ModelBreakdownTable";
 
 const data = { items: [
   { model: "gpt-5.4", runs: 2, prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500,
-    avg_latency_ms: 300, successes: 2, errors: 0, cancelled: 0, success_rate: 1,
-    cost_usd: 0.0105, cost_per_run_usd: 0.00525 },
+    cached_tokens: 0, cost_usd: 0.0105, cost_per_run_usd: 0.00525 },
   { model: "gpt-x", runs: 1, prompt_tokens: 5, completion_tokens: 5, total_tokens: 10,
-    avg_latency_ms: 600, successes: 0, errors: 1, cancelled: 0, success_rate: 0,
-    cost_usd: null, cost_per_run_usd: null },
+    cached_tokens: 0, cost_usd: null, cost_per_run_usd: null },
 ], total_cost_usd: 0.0105, has_unpriced: true };
 
 test("renders models, cost and n/d", () => {
@@ -15,7 +13,7 @@ test("renders models, cost and n/d", () => {
   // Card list (mobile, below sm) and table (sm and up) render the same rows.
   expect(screen.getAllByText("gpt-5.4")).toHaveLength(2);
   expect(screen.getAllByText("n/d").length).toBeGreaterThan(0);
-  expect(screen.getAllByText("100.0%")).toHaveLength(2);
+  expect(screen.queryByText(/successo|latenza/i)).not.toBeInTheDocument();  // costs only
   expect(screen.getByText(/stima/i)).toBeInTheDocument();  // unpriced note
 });
 
