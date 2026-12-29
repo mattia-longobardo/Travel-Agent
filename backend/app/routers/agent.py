@@ -179,8 +179,11 @@ async def post_message(chat_id: int, body: MessageIn,
     queue: asyncio.Queue = asyncio.Queue()
     DONE = object()
 
+    title_user_id = user.id
+
     async def generate_persist_and_emit_title():
-        title = await _title_from_first_message(body.content)
+        with tracing.session(chat_id, title_user_id):  # same Phoenix session as the turn
+            title = await _title_from_first_message(body.content)
         async with SessionLocal() as db_title:
             chat = await db_title.get(Chat, chat_id)
             if chat is None:

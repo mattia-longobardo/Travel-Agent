@@ -49,13 +49,17 @@ def _clip(value) -> str:
     return text[:MAX_VALUE_CHARS]
 
 
+def session(chat_id: int, user_id: int):
+    """Adds session.id and user.id to the instrumented spans opened inside it."""
+    return using_attributes(session_id=str(chat_id), user_id=str(user_id))
+
+
 @contextmanager
 def chat_turn(chat_id: int, user_id: int, content: str):
     """Root span of one agent run. session/user ids also reach the instrumented child spans."""
     attrs = {Attr.OPENINFERENCE_SPAN_KIND: Kind.CHAIN.value, Attr.INPUT_VALUE: _clip(content),
              Attr.SESSION_ID: str(chat_id), Attr.USER_ID: str(user_id)}
-    with using_attributes(session_id=str(chat_id), user_id=str(user_id)), \
-            _tracer.start_as_current_span("chat_turn", attributes=attrs) as span:
+    with session(chat_id, user_id), _tracer.start_as_current_span("chat_turn", attributes=attrs) as span:
         yield span
 
 

@@ -59,6 +59,7 @@ test("a failed load shows retry and no stale data", async () => {
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent(/costi non sono disponibili/i);
   expect(screen.queryByText("gpt-5.4")).not.toBeInTheDocument();
+  expect(screen.queryByText("Costo stimato")).not.toBeInTheDocument();  // no zero KPIs next to the error
   fireEvent.click(screen.getByRole("button", { name: /riprova/i }));
   await waitFor(() => expect(screen.getAllByText("gpt-5.4").length).toBeGreaterThan(0));
 });

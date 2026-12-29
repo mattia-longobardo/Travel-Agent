@@ -107,21 +107,21 @@ export default function AdminCosts() {
         {authError && <ErrorNotice message={authError} onRetry={() => void loadIdentity()} />}
         {error && <ErrorNotice message={error} onRetry={() => void loadCosts()} />}
 
-        {loading && !costs ? (
-          <Skeleton className="h-28 w-full" />
+        {!costs ? (
+          loading && <Skeleton className="h-28 w-full" />
         ) : (
           <KpiBoard className="lg:grid-cols-3">
             <Kpi
               label="Costo stimato"
-              value={fmtUsd(costs?.estimated_cost_usd ?? 0)}
-              sub={costs?.has_unpriced ? "Parziale: tariffa non nota per alcuni run" : "USD nel periodo"}
+              value={fmtUsd(costs.estimated_cost_usd)}
+              sub={costs.has_unpriced ? "Parziale: tariffa non nota per alcuni run" : "USD nel periodo"}
             />
             <Kpi
               label="Token"
-              value={fmtNum(costs?.total_tokens ?? 0)}
-              sub={`${fmtNum(costs?.prompt_tokens ?? 0)} in · ${fmtNum(costs?.completion_tokens ?? 0)} out`}
+              value={fmtNum(costs.total_tokens)}
+              sub={`${fmtNum(costs.prompt_tokens)} in · ${fmtNum(costs.completion_tokens)} out`}
             />
-            <Kpi label="Run" value={fmtNum(costs?.runs ?? 0)} sub="risposte dell’agente" />
+            <Kpi label="Run" value={fmtNum(costs.runs)} sub="risposte dell’agente" />
           </KpiBoard>
         )}
 
@@ -132,7 +132,7 @@ export default function AdminCosts() {
               <p className="text-xs text-muted-foreground">Oltre 90 giorni le barre sono settimanali, oltre un anno mensili.</p>
             </CardHeader>
             <CardContent>
-              {costs ? <AnalyticsCostChart data={costs.by_day} /> : <Skeleton className="h-52 w-full" />}
+              {costs ? <AnalyticsCostChart data={costs.by_day} /> : loading && <Skeleton className="h-52 w-full" />}
             </CardContent>
           </Card>
           <Card>
@@ -144,7 +144,7 @@ export default function AdminCosts() {
                   total_cost_usd: costs.models.reduce((n, m) => n + (m.cost_usd ?? 0), 0),
                   has_unpriced: costs.models.some((m) => m.cost_usd == null),
                 }} />
-              ) : <Skeleton className="h-40 w-full" />}
+              ) : loading && <Skeleton className="h-40 w-full" />}
             </CardContent>
           </Card>
         </div>
