@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, BarChart3, FolderPlus, Menu, MessageSquare, MoreVertical, Plus, Share2, Trash2 } from "lucide-react";
 import { SEND_ERROR, useChat } from "@/lib/useChat";
 import {
@@ -425,7 +425,7 @@ export default function Page() {
   const renameChat_ = chats.find((c) => c.id === renameTarget);
   const empty = messages.length === 0 && !sending;
 
-  const locationGroups = groupByLocation(packages);
+  const locationGroups = useMemo(() => groupByLocation(packages), [packages]);
   const effectiveSearchMode = brief?.search_mode ?? searchMode;
   const effectiveAccommodationType = brief?.accommodation_type ?? accommodationType;
   const resultTitle = effectiveSearchMode === "flight_only"

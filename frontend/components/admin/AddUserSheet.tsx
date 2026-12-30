@@ -24,7 +24,7 @@ export function AddUserSheet({ open, onOpenChange, onCreated }: {
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-md">
+      <SheetContent side="right" className="data-[side=right]:w-full data-[side=right]:sm:max-w-md">
         <SheetHeader><SheetTitle>Aggiungi utente</SheetTitle></SheetHeader>
         <div className="flex flex-1 flex-col gap-3 px-4">
           {err && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{err}</p>}

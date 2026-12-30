@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import { Download } from "lucide-react";
 import { SplitFlap } from "@/components/SplitFlap";
@@ -128,7 +128,11 @@ export function DepartureBoard({
   onExport: () => void;
 }) {
   const grouped = groups.length > 1;
-  const tabs = grouped ? [{ key: ALL, label: "Tutte", items: packages }, ...groups] : [];
+  // Memoized: LocationSelector places its underline again when the tabs change.
+  const tabs = useMemo(
+    () => (grouped ? [{ key: ALL, label: "Tutte", items: packages }, ...groups] : []),
+    [grouped, packages, groups],
+  );
   const active = tabs.find((g) => g.key === selectedLocation) ?? tabs[0];
   const items = (active?.items ?? packages).slice(0, 10);
   // undefined = nothing chosen yet, so the first (best) offer opens; null = all closed.

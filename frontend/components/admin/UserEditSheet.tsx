@@ -110,7 +110,7 @@ export function UserEditSheet({ user, groups, canDelete, onClose, onSaved }: {
 }) {
   return (
     <Sheet open={user != null} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <SheetContent side="right" className="w-full sm:max-w-md">
+      <SheetContent side="right" className="data-[side=right]:w-full data-[side=right]:sm:max-w-md">
         {user && (
           <UserEditForm
             key={user.id}
