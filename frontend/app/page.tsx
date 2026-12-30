@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, BarChart3, FolderPlus, Menu, MessageSquare, MoreVertical, Plus, Share2, Trash2 } from "lucide-react";
 import { SEND_ERROR, useChat } from "@/lib/useChat";
 import {
@@ -23,6 +23,7 @@ import { MobileDrawer } from "@/components/mobile/MobileDrawer";
 import { DepartureBoard } from "@/components/DepartureBoard";
 import { exportPackagesXlsx } from "@/lib/excel";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { AccommodationType, BriefData, ChatGroup, ChatSummary, ChatTitleEvent, Me, QuestionEvent, ResultBatch, SearchMode, View, ChatActions } from "@/lib/types";
 import { MessageBubble } from "@/components/MessageBubble";
 import { OverBudgetBanner, noneWithinBudget } from "@/components/OverBudgetBanner";
@@ -35,26 +36,18 @@ const COLUMN = "mx-auto w-full max-w-6xl";
 function GroupHeader({ group, onRename, onDelete }: {
   group: ChatGroup; onRename: (g: ChatGroup) => void; onDelete: (id: number) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    function h(e: MouseEvent) { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
-  const item = "flex w-full items-center gap-2 rounded-[3px] px-2 py-1.5 text-left text-sm hover:bg-accent";
   return (
-    <div ref={ref} className="relative mt-4 flex items-center justify-between px-2 pb-1">
+    <div className="mt-4 flex items-center justify-between px-2 pb-1">
       <span className="truncate text-xs font-semibold text-muted-foreground">{group.name}</span>
-      <button type="button" aria-label={`Azioni gruppo ${group.name}`} onClick={() => setOpen((o) => !o)} className="rounded-[3px] p-1 text-muted-foreground hover:bg-accent">
-        <MoreVertical aria-hidden className="size-4" />
-      </button>
-      {open && (
-        <div role="menu" className="absolute right-0 top-8 z-20 w-44 rounded-[4px] border bg-popover p-1 shadow-lg">
-          <button className={item} onClick={() => { setOpen(false); onRename(group); }}>Rinomina gruppo</button>
-          <button className={item + " text-destructive"} onClick={() => { setOpen(false); onDelete(group.id); }}>Elimina gruppo</button>
-        </div>
-      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger aria-label={`Azioni gruppo ${group.name}`} className="rounded-[3px] p-1 text-muted-foreground hover:bg-accent data-popup-open:bg-accent">
+          <MoreVertical aria-hidden className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-44">
+          <DropdownMenuItem onClick={() => onRename(group)}>Rinomina gruppo</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => onDelete(group.id)}>Elimina gruppo</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
@@ -165,14 +158,6 @@ function ShellHeader({ title, brief, hasActive, onMenu, onShare, onExport, onRen
   title: string; brief: BriefData | null; hasActive: boolean; onMenu: () => void;
   onShare: () => void; onExport: () => void; onRename: () => void; onArchive: () => void; onTrash: () => void;
 }) {
-  const [menu, setMenu] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    function h(e: MouseEvent) { if (ref.current && !ref.current.contains(e.target as Node)) setMenu(false); }
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
-  const item = "flex w-full items-center gap-2 rounded-[3px] px-2 py-1.5 text-left text-sm hover:bg-accent";
   const summary = briefSummary(brief);
   const iconBtn = "grid size-10 place-items-center rounded-[3px] text-primary-foreground transition-colors hover:bg-white/10 disabled:opacity-40";
   return (
@@ -185,22 +170,21 @@ function ShellHeader({ title, brief, hasActive, onMenu, onShare, onExport, onRen
         {summary.length > 0 && (
           <p className="hidden min-w-0 truncate text-sm text-[#b7bcc1] xl:block">{summary.join("  ·  ")}</p>
         )}
-        <div ref={ref} className="relative ml-auto flex shrink-0 items-center">
+        <div className="ml-auto flex shrink-0 items-center">
           <button type="button" className={iconBtn} aria-label="Condividi" disabled={!hasActive} onClick={onShare}>
             <Share2 aria-hidden="true" className="size-[18px]" />
           </button>
-          <button type="button" className={iconBtn} aria-label="Menu" aria-haspopup="menu" aria-expanded={menu}
-            disabled={!hasActive} onClick={() => setMenu((m) => !m)}>
-            <MoreVertical aria-hidden="true" className="size-[18px]" />
-          </button>
-          {menu && (
-            <div role="menu" className="absolute right-0 top-12 z-20 w-52 rounded-[4px] border bg-popover p-1 text-popover-foreground shadow-lg">
-              <button className={item} onClick={() => { setMenu(false); onRename(); }}>Rinomina</button>
-              <button className={item} onClick={() => { setMenu(false); onExport(); }}>Esporta in Markdown</button>
-              <button className={item} onClick={() => { setMenu(false); onArchive(); }}>Archivia</button>
-              <button className={item + " text-destructive"} onClick={() => { setMenu(false); onTrash(); }}>Sposta nel cestino</button>
-            </div>
-          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger className={iconBtn + " data-popup-open:bg-white/10"} aria-label="Menu" disabled={!hasActive}>
+              <MoreVertical aria-hidden="true" className="size-[18px]" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-52" sideOffset={8}>
+              <DropdownMenuItem onClick={onRename}>Rinomina</DropdownMenuItem>
+              <DropdownMenuItem onClick={onExport}>Esporta in Markdown</DropdownMenuItem>
+              <DropdownMenuItem onClick={onArchive}>Archivia</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onClick={onTrash}>Sposta nel cestino</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
       {summary.length > 0 && (
@@ -441,7 +425,7 @@ export default function Page() {
   const renameChat_ = chats.find((c) => c.id === renameTarget);
   const empty = messages.length === 0 && !sending;
 
-  const locationGroups = groupByLocation(packages);
+  const locationGroups = useMemo(() => groupByLocation(packages), [packages]);
   const effectiveSearchMode = brief?.search_mode ?? searchMode;
   const effectiveAccommodationType = brief?.accommodation_type ?? accommodationType;
   const resultTitle = effectiveSearchMode === "flight_only"

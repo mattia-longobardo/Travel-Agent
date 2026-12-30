@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useReducedMotion } from "framer-motion";
 import { Download } from "lucide-react";
 import { SplitFlap } from "@/components/SplitFlap";
 import { PackageCard, formatDateRange } from "@/components/PackageCard";
@@ -23,14 +24,14 @@ function placeName(p: PackageCardData): string {
 
 // Board style: the IATA code on the flaps, the full name below it. Without a code, the name
 // wraps instead of being cut to the width of the column.
-function Destination({ p }: { p: PackageCardData }) {
+function Destination({ p, flipKey }: { p: PackageCardData; flipKey: string }) {
   const name = placeName(p);
   if (!p.dest_iata) {
     return <span className="block break-words font-mono text-sm font-semibold uppercase leading-snug text-flap-text">{name}</span>;
   }
   return (
     <span className="flex min-w-0 flex-col items-start gap-1" title={name}>
-      <SplitFlap text={p.dest_iata} size={16} />
+      <SplitFlap key={flipKey} text={p.dest_iata} size={16} />
       <span className="block break-words text-xs text-board-muted">{name}</span>
     </span>
   );
@@ -42,21 +43,34 @@ function rowState(p: PackageCardData): { label: string; tone: string } | null {
   return null;
 }
 
-function BoardRow({ p, open, onToggle }: { p: PackageCardData; open: boolean; onToggle: () => void }) {
+// `flipKey` changes with the tab and the result set: the code and price flaps remount and flip
+// again. `index` staggers the rows (40ms each, at most 6 rows).
+function BoardRow({ p, index, flipKey, open, onToggle }: {
+  p: PackageCardData; index: number; flipKey: string; open: boolean; onToggle: () => void;
+}) {
+  const reduced = useReducedMotion();
+  // The detail stays mounted while the row collapses, so its height can animate to 0.
+  const [closing, setClosing] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    setClosing(!open && !reduced);
+  }
   const state = rowState(p);
   const stars = p.hotel_stars ? `${p.hotel_stars}★` : "";
   const hotelMeta = [stars, p.hotel_rating ? String(p.hotel_rating).replace(".", ",") : ""].filter(Boolean).join(" · ");
   const dates = formatDateRange(p.date_from, p.date_to);
   const legs = p.departure_iata && p.dest_iata ? `${p.departure_iata} ${p.dest_iata}` : "";
   return (
-    <li className={"border-t border-board-rule " + (open ? "bg-board-2 shadow-[inset_3px_0_0_var(--sign)]" : "")}>
+    <li className={"border-t border-board-rule " + (open ? "bg-board-2 shadow-[inset_3px_0_0_var(--sign)]" : "")}
+      style={{ "--row": Math.min(index, 5) } as React.CSSProperties}>
       <button
         type="button"
         aria-expanded={open}
         onClick={onToggle}
         className="board-row grid w-full items-center gap-x-4 gap-y-2 px-4 py-3 text-left transition-colors hover:bg-board-2 sm:px-6"
       >
-        <span className="min-w-0 [grid-area:dest]"><Destination p={p} /></span>
+        <span className="min-w-0 [grid-area:dest]"><Destination p={p} flipKey={flipKey} /></span>
         <span className="min-w-0 [grid-area:hotel]">
           <span className="block truncate text-sm font-semibold text-white">{p.hotel_name || (p.kind === "flight_only" ? "Solo volo" : "Alloggio da confermare")}</span>
           {hotelMeta && <span className="block truncate text-xs text-board-muted">{hotelMeta}</span>}
@@ -70,7 +84,7 @@ function BoardRow({ p, open, onToggle }: { p: PackageCardData; open: boolean; on
           {p.flight_summary && <span className="max-w-full truncate text-xs text-board-muted">{p.flight_summary}</span>}
         </span>
         <span className="justify-self-end [grid-area:price]">
-          <SplitFlap text={`${Math.round(p.price_per_person)}€`} cells={5} align="end" size={16} tone="sign" />
+          <SplitFlap key={flipKey} text={`${Math.round(p.price_per_person)}€`} cells={5} align="end" size={16} tone="sign" />
         </span>
         <span className="justify-self-end [grid-area:state] sm:justify-self-start">
           {state && (
@@ -81,11 +95,16 @@ function BoardRow({ p, open, onToggle }: { p: PackageCardData; open: boolean; on
           )}
         </span>
       </button>
-      {open && (
-        <div className="px-4 pb-5 pt-1 sm:px-6">
-          <PackageCard data={p} />
+      <div className="board-detail" data-open={open || undefined}
+        onTransitionEnd={(e) => { if (e.target === e.currentTarget && !open) setClosing(false); }}>
+        <div inert={!open}>
+          {(open || closing) && (
+            <div className="board-detail-body px-4 pb-5 pt-1 sm:px-6">
+              <PackageCard data={p} />
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </li>
   );
 }
@@ -109,7 +128,11 @@ export function DepartureBoard({
   onExport: () => void;
 }) {
   const grouped = groups.length > 1;
-  const tabs = grouped ? [{ key: ALL, label: "Tutte", items: packages }, ...groups] : [];
+  // Memoized: LocationSelector places its underline again when the tabs change.
+  const tabs = useMemo(
+    () => (grouped ? [{ key: ALL, label: "Tutte", items: packages }, ...groups] : []),
+    [grouped, packages, groups],
+  );
   const active = tabs.find((g) => g.key === selectedLocation) ?? tabs[0];
   const items = (active?.items ?? packages).slice(0, 10);
   // undefined = nothing chosen yet, so the first (best) offer opens; null = all closed.
@@ -118,6 +141,7 @@ export function DepartureBoard({
     ? items[0]?.id ?? null
     : openId;
   const places = groups.length;
+  const flipKey = `${selectedResultBatchId ?? ""}:${active?.key ?? ""}`;
 
   return (
     <section aria-label={title} className="@container overflow-hidden rounded-[4px] bg-board text-flap-text">
@@ -150,8 +174,8 @@ export function DepartureBoard({
         <span className="[grid-area:state]">Stato</span>
       </div>
       <ul>
-        {items.map((p) => (
-          <BoardRow key={p.id} p={p} open={p.id === openKey}
+        {items.map((p, i) => (
+          <BoardRow key={p.id} p={p} index={i} flipKey={flipKey} open={p.id === openKey}
             onToggle={() => setOpenId(p.id === openKey ? null : p.id)} />
         ))}
       </ul>

@@ -44,3 +44,28 @@ test("without a code the full destination name is shown, not cut", () => {
   const row = screen.getByRole("button", { expanded: true });
   expect(within(row).getByText("Santa Maria di Leuca")).toBeInTheDocument();
 });
+
+test("a closed row keeps its detail mounted until the collapse ends, then removes it", () => {
+  renderBoard([offer("a", "Tenerife (TFS)", 742), offer("b", "Tenerife (TFS)", 694)]);
+  const open = screen.getByRole("button", { expanded: true });
+  fireEvent.click(open);
+  const detail = open.parentElement!.querySelector(".board-detail")!;
+  expect(detail).not.toHaveAttribute("data-open");
+  expect(detail.firstElementChild).toHaveAttribute("inert");
+  expect(screen.getAllByRole("link", { name: /vai all'offerta/i, hidden: true })).toHaveLength(1);
+  fireEvent.transitionEnd(detail);
+  expect(screen.queryAllByRole("link", { name: /vai all'offerta/i, hidden: true })).toHaveLength(0);
+});
+
+test("the code and price flaps of each row flip again when the location tab changes", () => {
+  const packages = [offer("a", "Tenerife (TFS)", 742), offer("b", "Creta (HER)", 694)];
+  const groups = groupByLocation(packages);
+  const props = {
+    title: "Partenze", packages, groups, onSelectLocation: () => {}, resultBatches: [],
+    selectedResultBatchId: null, onSelectResultBatch: () => {}, onExport: () => {},
+  };
+  const { rerender } = render(<DepartureBoard {...props} selectedLocation="__all" />);
+  const before = screen.getByLabelText("742€");
+  rerender(<DepartureBoard {...props} selectedLocation="TFS" />);
+  expect(screen.getByLabelText("742€")).not.toBe(before);
+});

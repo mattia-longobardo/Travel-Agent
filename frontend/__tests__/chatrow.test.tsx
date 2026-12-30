@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ChatRow } from "@/components/ChatRow";
 
 const chat = { id: 1, title: "Mare", params_json: {}, owner_id: 1, permission: "owner", status: "active", chat_group_id: null };
@@ -61,4 +61,16 @@ test("the full title is a tooltip of the row, on hover and on keyboard focus", (
   expect(row.className).toMatch(/after:content-\[attr\(data-title\)\]/);
   expect(row.className).toMatch(/hover:after:block/);
   expect(row.className).toMatch(/focus-visible:after:block/);
+});
+
+test("the chat menu is a keyboard menu: items are menuitems and Escape closes it", async () => {
+  render(<ChatRow chat={chat} active={false} groups={[]} onSelect={() => {}}
+    onArchive={() => {}} onTrash={() => {}} onRestore={() => {}} onDeleteForever={() => {}}
+    onShare={() => {}} onMove={() => {}} onRename={() => {}} />);
+  fireEvent.click(screen.getByLabelText("Azioni chat"));
+  const menu = await screen.findByRole("menu");
+  expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(
+    ["Rinomina", "Condividi", "Archivia", "Sposta nel cestino"]);
+  fireEvent.keyDown(menu, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
 });

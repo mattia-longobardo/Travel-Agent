@@ -49,7 +49,7 @@ export function MobileDrawer({
 
   return (
     <Sheet open={open} onOpenChange={(o: boolean) => { if (!o) close(); }}>
-      <SheetContent side="left" className="w-[88%] max-w-sm gap-0 p-0 sm:max-w-sm">
+      <SheetContent side="left" className="max-w-sm gap-0 p-0 data-[side=left]:w-[88%] sm:max-w-sm">
         <div className="flex h-full min-h-0 flex-col px-4 py-4">
           <SheetTitle className="px-1">Travel Agent</SheetTitle>
 
