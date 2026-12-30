@@ -238,6 +238,8 @@ async def understand_node(state, llm, providers=None) -> dict:
     intent = u.get("intent")
     if intent not in ("keep", "chat") and asks_better_places(state, u, message):
         intent = "keep"  # the destination is decided: refine its search, do not propose others
+    if intent == "keep" and changes_place(state, u):
+        intent = "new_search"  # "La Thuile in Italia": resolve the place again, never reuse it
     if intent not in ("keep", "chat") or (intent == "keep" and not state.get("destinations")):
         intent = "new_search"  # confirm/proceed/refine without an open proposal: a new search
     out.update({"intent": intent, "specific_destination": bool(u.get("specific_destination")),
@@ -274,6 +276,14 @@ def asks_better_places(state, u: dict, message: str) -> bool:
     saved = ((state.get("constraints") or {}).get("destination_hint") or "").strip().lower()
     return ((not hint or hint == saved) and bool(_BETTER_PLACES.search(message))
             and not _OTHER_PLACES.search(message))
+
+
+def changes_place(state, u: dict) -> bool:
+    """True when the message changes the destination hint: the saved destinations were
+    resolved from the old one."""
+    hint = ((u.get("brief") or {}).get("destination_hint") or "").strip().lower()
+    saved = ((state.get("constraints") or {}).get("destination_hint") or "").strip().lower()
+    return bool(hint and hint != saved)
 
 
 def _refuse(message: str) -> dict:

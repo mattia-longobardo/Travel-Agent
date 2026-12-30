@@ -608,3 +608,27 @@ async def test_llm_brief_numbers_in_range_are_kept():
                  "budget_per_person": 900.0, "min_stars": 4, "children_ages": [0, 17]}))
     assert (out["adults"], out["trip_nights"], out["budget_per_person"], out["min_stars"]) == (3, 7, 900.0, 4)
     assert out["children_ages"] == [0, 17]
+
+
+@pytest.mark.asyncio
+async def test_keep_with_a_corrected_place_is_a_new_search():
+    """Chat 53 (PERS-1086): "La Thuile in Italia" after a La Thuile search came back as 'keep'
+    and the old destination was reused."""
+    state = {"last_message": "La Thuile in Italia", "date_from": "2027-01-16",
+             "constraints": {"destination_hint": "La Thuile"},
+             "destinations": [{"name": "La Thuile", "iata": "GVA"}]}
+    llm = StubLLM({"destination_hint": "La Thuile in Italia", "date_from": "2027-01-23"})
+    out = await understand_node(state, _AsUnderstanding(llm, intent="keep"))
+    assert out["intent"] == "new_search" and out["destinations"] == []
+    assert out["constraints"]["destination_hint"] == "La Thuile in Italia"
+    assert out["date_from"] == "2027-01-23"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hint", [None, "La Thuile", "la thuile "])
+async def test_keep_with_the_same_place_stays_keep(hint):
+    state = {"last_message": "facciamo il 23", "constraints": {"destination_hint": "La Thuile"},
+             "destinations": [{"name": "La Thuile", "iata": "GVA"}]}
+    llm = StubLLM({"destination_hint": hint, "date_from": "2027-01-23"})
+    out = await understand_node(state, _AsUnderstanding(llm, intent="keep"))
+    assert out["intent"] == "keep" and "destinations" not in out

@@ -479,11 +479,11 @@ class Lastminute(Adapter):
         resolved_area = resolved_city = None
         if area:
             resolved_area = await _resolve_area(call, area, dest.get("name"))
-            # When the neighbourhood is not a provider destination, resolve the parent city so
-            # the broad availability search uses a real lastminute destination id rather than a
-            # weak IATA fallback. Results are then validated against name/address/description.
-            if not resolved_area:
-                resolved_city = await _resolve_area(call, dest.get("name") or dest.get("iata", ""), None)
+        # Search the named place, not its airport: the IATA is only the nearest airport, so a
+        # town such as La Thuile (GVA) would return Geneva hotels. Without an area match the
+        # results are validated against name/address/description below.
+        if not resolved_area and dest.get("name"):
+            resolved_city = await _resolve_area(call, dest["name"], None)
         # The offers stay keyed by the original IATA so flights and area-specific stays still
         # join in the optimizer. Only the MCP search argument changes to the area id.
         search_destination = resolved_area or resolved_city or dest["iata"]

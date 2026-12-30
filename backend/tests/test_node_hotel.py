@@ -89,8 +89,15 @@ def test_normalize_hotels_keeps_all_when_preferred_unmatched():
 
 
 class FakeMcp:
-    def __init__(self, result): self.result = result; self.calls = []
-    async def call_tool(self, name, args): self.calls.append((name, args)); return self.result
+    """Records the stay searches; the place resolver finds no lastminute id (IATA fallback)."""
+    def __init__(self, result): self.result = result; self.calls = []; self.resolved = []
+
+    async def call_tool(self, name, args):
+        if name.endswith("resolve_destination_id"):
+            self.resolved.append(args["city_name"])
+            return json.dumps({"success": False, "suggestions": []})
+        self.calls.append((name, args))
+        return self.result
 
 
 class AreaMcp:
@@ -229,3 +236,23 @@ async def test_hotel_node_never_returns_generic_city_results_for_unmatched_area(
              "destinations": [{"iata": "ROM", "name": "Roma"}]}
     out = await hotel_node(state, ProviderRegistry(mcp, only=("lastminute",)))
     assert out["hotels"]["ROM"] == []
+
+
+@pytest.mark.asyncio
+async def test_stays_are_searched_at_the_named_place_not_at_its_airport():
+    """Chat 53 (PERS-1086): La Thuile (GVA) was searched by IATA and returned Geneva hotels."""
+    class PlaceMcp(FakeMcp):
+        async def call_tool(self, name, args):
+            if name.endswith("resolve_destination_id"):
+                self.resolved.append(args["city_name"])
+                return json.dumps({"success": True, "id": "131729", "country_code": "IT"})
+            return await super().call_tool(name, args)
+
+    mcp = PlaceMcp(json.dumps({"search_id": 1, "products_summary": [
+        {"internal_id_hotel": 7, "name": "Stay", "stars": 3, "price_total": 400}]}))
+    state = {"date_from": "2027-01-16", "date_to": "2027-01-17", "adults": 5,
+             "accommodation_type": "hotel", "destinations": [{"iata": "GVA", "name": "La Thuile"}]}
+    out = await hotel_node(state, ProviderRegistry(mcp, only=("lastminute",)))
+    assert mcp.resolved == ["La Thuile"]
+    assert [c[1]["destination"] for c in mcp.calls] == ["131729"]
+    assert out["hotels"]["GVA"][0]["name"] == "Stay"  # still keyed by IATA for the optimizer

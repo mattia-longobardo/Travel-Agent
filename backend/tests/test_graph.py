@@ -187,7 +187,8 @@ async def test_a_free_text_answer_to_choose_also_changes_the_brief():
             self.args = []
 
         async def call_tool(self, name, args):
-            self.args.append(args)
+            if not name.endswith("resolve_destination_id"):  # searches only
+                self.args.append(args)
             return await super().call_tool(name, args)
 
     llm = StubLLM(understanding(**{**FULL, "destination_hint": "mare"}),
@@ -202,3 +203,51 @@ async def test_a_free_text_answer_to_choose_also_changes_the_brief():
     assert q["id"] == "selected_destination"  # a new batch of proposals
     await _turn(g, "d1", Command(resume={"id": "selected_destination", "value": "TFS"}))
     assert mcp.args and all("2027-10-01" in json.dumps(a) for a in mcp.args)
+
+
+@pytest.mark.asyncio
+async def test_place_and_dates_corrected_mid_chat_resolve_and_search_again():
+    """Chat 53 (PERS-1086): the correction "La Thuile in Italia" came back as 'keep', so the
+    saved destination was searched again; the stays were searched by its airport (GVA), so
+    the results were Geneva hotels."""
+    from app.agent.nodes.plan import RESOLVE_SYSTEM
+    thuile = {"name": "La Thuile", "iata": "GVA", "reason": "x", "description": "x"}
+    first = understanding(date_from="2027-01-16", date_to="2027-01-17", nights=1, adults=5,
+                          budget_per_person=100, min_stars=3, search_mode="hotel_only",
+                          destination_hint="La Thuile")
+    fix = understanding("keep", date_from="2027-01-23", date_to="2027-01-24",
+                        destination_hint="La Thuile in Italia")
+    for u in (first, fix):
+        u["specific_destination"] = True
+
+    class Llm(StubLLM):
+        resolved = []
+
+        async def complete_json(self, system, user, schema=None):
+            if system is RESOLVE_SYSTEM:
+                self.resolved.append(user)
+                return {"destinations": [thuile]}
+            return await super().complete_json(system, user, schema)
+
+    class Mcp(StubMcp):
+        searches = []
+
+        async def call_tool(self, name, args):
+            if name.endswith("resolve_destination_id"):
+                ok = args["city_name"] == "La Thuile"
+                return json.dumps({"success": ok, "id": "131729"} if ok else {"success": False})
+            if name.endswith("search_only_hotel"):
+                self.searches.append(args)
+            return await super().call_tool(name, args)
+
+    llm, mcp = Llm(first, fix), Mcp()
+    g = build_graph(llm, mcp, checkpointer=MemorySaver())
+    await _turn(g, "t53", _new("La Thuile il 16 e 17 gennaio, in 5"))
+    assert mcp.searches and all(a["destination"] == "131729" for a in mcp.searches)
+    mcp.searches.clear()
+    values, q = await _turn(g, "t53", {"last_message": "La Thuile in Italia, dal 23 al 24"})
+    assert q is None and llm.resolved == ["La Thuile", "La Thuile in Italia"]
+    assert values["constraints"]["destination_hint"] == "La Thuile in Italia"
+    assert (values["date_from"], values["date_to"]) == ("2027-01-23", "2027-01-24")
+    assert mcp.searches and all(a["destination"] == "131729" and a["date_from"] == "2027-01-23"
+                                for a in mcp.searches)
