@@ -37,11 +37,21 @@ def setup_tracing() -> bool:
         from phoenix.otel import register
         register(project_name=os.environ.get("PHOENIX_PROJECT_NAME") or DEFAULT_PROJECT,
                  batch=True, auto_instrument=True, verbose=False)
+        _mute_mcp_sdk()
     except Exception:
         log.exception("Phoenix tracing not started")
         return False
     log.info("Phoenix tracing on")
     return True
+
+
+def _mute_mcp_sdk() -> None:
+    """The mcp SDK traces every JSON-RPC call ("MCP send initialize", "tools/list", ...), also
+    as root traces without a session outside a chat. Our TOOL spans already cover the calls,
+    so its tracer becomes a no-op.
+    shortcut: patches the private mcp.shared._otel._tracer, check it on an mcp upgrade."""
+    from mcp.shared import _otel
+    _otel._tracer = trace.NoOpTracer()
 
 
 def _clip(value) -> str:

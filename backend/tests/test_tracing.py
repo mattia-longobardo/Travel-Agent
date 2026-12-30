@@ -35,6 +35,17 @@ def spans():
     yield _EXPORTER
 
 
+def test_mcp_sdk_spans_are_muted(spans):
+    from mcp.shared import _otel
+    tracing._mute_mcp_sdk()
+    with tracing.chat_turn(1, 2, "x"):
+        with _otel.otel_span("MCP send tools/list", kind=trace.SpanKind.CLIENT):
+            pass
+    with _otel.otel_span("MCP send initialize", kind=trace.SpanKind.CLIENT):  # outside a turn
+        pass
+    assert [s.name for s in spans.get_finished_spans()] == ["chat_turn"]
+
+
 def test_off_without_endpoint(monkeypatch):
     monkeypatch.delenv("PHOENIX_COLLECTOR_ENDPOINT", raising=False)
     assert tracing.setup_tracing() is False
