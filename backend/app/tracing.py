@@ -21,8 +21,8 @@ from opentelemetry import trace
 log = logging.getLogger(__name__)
 
 DEFAULT_PROJECT = "travel-agent"
-# MCP answers can be ~100 kB of offers; the head is enough to read a tool call.
-MAX_VALUE_CHARS = 20_000
+# Full MCP answers (largest seen: trivago ~67 kB); the cap only guards against a runaway payload.
+MAX_VALUE_CHARS = 500_000
 
 # Proxy tracer: no-op until setup_tracing() sets the global provider.
 _tracer = trace.get_tracer("travel-agent")
