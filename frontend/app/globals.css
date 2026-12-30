@@ -124,7 +124,8 @@ body {
   background: var(--background);
 }
 
-/* Split-flap cell of the departures board; one staggered flip on load is the only page motion. */
+/* Split-flap cell of the departures board: a staggered flip on load and on a tab change. Rows
+   start 40ms apart (--row, capped at 5 in DepartureBoard), cells 16ms apart (--d). */
 .flap-cell {
   position: relative;
   display: inline-grid;
@@ -134,7 +135,7 @@ body {
   border-radius: 2px;
   background: linear-gradient(var(--flap-a) 0 50%, var(--flap-b) 50% 100%);
   animation: flap-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  animation-delay: calc(var(--d, 0) * 16ms);
+  animation-delay: calc(var(--row, 0) * 40ms + var(--d, 0) * 16ms);
 }
 .flap-cell::after {
   content: "";
@@ -188,4 +189,57 @@ body {
     grid-template-columns: 172px minmax(0, 1.6fr) minmax(110px, 0.6fr) minmax(140px, 0.8fr) 84px 140px;
   }
   .board-dates { display: block; }
+}
+
+/* Dropdown menus (components/ui/dropdown-menu.tsx): open with a short scale + fade from the
+   trigger, close with a fade only. Reduced motion: fade only. */
+@layer components {
+  .menu-popup {
+    transform-origin: var(--transform-origin);
+    transition: opacity 140ms cubic-bezier(0.16, 1, 0.3, 1), scale 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .menu-popup[data-starting-style] { opacity: 0; scale: 0.96; }
+  .menu-popup[data-ending-style] { opacity: 0; transition: opacity 100ms ease-in; }
+
+  /* Sheet (components/ui/sheet.tsx): the panel slides in from its edge over its full size,
+     ease-out in, ease-in out. Reduced motion: fade only. */
+  .sheet-panel { transition: translate 260ms cubic-bezier(0.32, 0.72, 0, 1); }
+  .sheet-panel[data-ending-style] { transition-duration: 200ms; transition-timing-function: ease-in; }
+  .sheet-panel[data-side=left]:is([data-starting-style], [data-ending-style]) { translate: -100% 0; }
+  .sheet-panel[data-side=right]:is([data-starting-style], [data-ending-style]) { translate: 100% 0; }
+  .sheet-panel[data-side=top]:is([data-starting-style], [data-ending-style]) { translate: 0 -100%; }
+  .sheet-panel[data-side=bottom]:is([data-starting-style], [data-ending-style]) { translate: 0 100%; }
+  .sheet-overlay { transition: opacity 200ms ease-out; }
+  .sheet-overlay:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .menu-popup, .menu-popup[data-ending-style] { transition: opacity 80ms linear; }
+    .menu-popup[data-starting-style] { scale: 1; }
+    .sheet-panel, .sheet-panel[data-ending-style] { transition: opacity 120ms linear; }
+    .sheet-panel[data-side]:is([data-starting-style], [data-ending-style]) { translate: 0 0; opacity: 0; }
+    .sheet-overlay { transition-duration: 120ms; }
+  }
+}
+
+/* Board row detail (DepartureBoard): the height opens from 0 to its content, the detail fades
+   in. Reduced motion: no animation. */
+.board-detail {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms ease-out;
+}
+.board-detail[data-open] { grid-template-rows: 1fr; }
+.board-detail > div { min-height: 0; overflow: hidden; }
+.board-detail-body { opacity: 0; transition: opacity 150ms ease-out; }
+.board-detail[data-open] .board-detail-body { opacity: 1; }
+@starting-style {
+  .board-detail[data-open] .board-detail-body { opacity: 0; }
+}
+
+/* Location tabs: one underline that slides to the active tab. */
+.tab-indicator { transition: translate 200ms ease-out, width 200ms ease-out; }
+.tab-indicator:not([data-ready]) { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .board-detail, .board-detail-body, .tab-indicator { transition: none; }
 }

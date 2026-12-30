@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BarChart3, ChevronDown, LogOut, Settings, Users } from "lucide-react";
 import { logout } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { Me } from "@/lib/types";
 
 function initials(name?: string) {
@@ -12,17 +12,7 @@ function initials(name?: string) {
 }
 
 export function AccountMenu({ user }: { user: Me | null }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   const router = useRouter();
-
-  useEffect(() => {
-    function onDoc(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
 
   async function doLogout() {
     await logout();
@@ -30,7 +20,7 @@ export function AccountMenu({ user }: { user: Me | null }) {
   }
 
   return (
-    <div ref={ref} className="relative mt-2 flex items-center gap-3 border-t px-2 pt-3">
+    <div className="mt-2 flex items-center gap-3 border-t px-2 pt-3">
       <span className="grid size-8 place-items-center rounded-[3px] bg-accent text-xs font-bold">
         {initials(user?.username)}
       </span>
@@ -38,39 +28,34 @@ export function AccountMenu({ user }: { user: Me | null }) {
         <div className="truncate text-sm font-semibold">{user?.username ?? "—"}</div>
         <div className="truncate text-xs text-muted-foreground">{user?.email ?? ""}</div>
       </div>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label="Account"
-        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <ChevronDown aria-hidden="true" />
-      </Button>
-      {open && (
-        <div role="menu" className="absolute bottom-14 right-0 z-10 w-48 rounded-lg border bg-popover p-1 shadow-lg">
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label="Account" />}>
+          <ChevronDown aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" sideOffset={8} className="w-48 rounded-lg">
           <div className="px-2 py-1.5 text-xs text-muted-foreground">{user?.email ?? ""}</div>
-          <button type="button" role="menuitem" onClick={() => router.push("/settings")}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent">
-            <Settings aria-hidden="true" className="size-4" />
+          <DropdownMenuItem className="py-2" onClick={() => router.push("/settings")}>
+            <Settings aria-hidden="true" />
             Impostazioni
-          </button>
+          </DropdownMenuItem>
           {user?.is_admin && (
-            <button type="button" role="menuitem" onClick={() => router.push("/admin/users")}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent">
-              <Users aria-hidden="true" className="size-4" />
+            <DropdownMenuItem className="py-2" onClick={() => router.push("/admin/users")}>
+              <Users aria-hidden="true" />
               Gestione utenti
-            </button>
+            </DropdownMenuItem>
           )}
           {user?.is_admin && (
-            <button type="button" role="menuitem" onClick={() => router.push("/admin/costs")}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent">
-              <BarChart3 aria-hidden="true" className="size-4" />
+            <DropdownMenuItem className="py-2" onClick={() => router.push("/admin/costs")}>
+              <BarChart3 aria-hidden="true" />
               Costi
-            </button>
+            </DropdownMenuItem>
           )}
-          <button type="button" role="menuitem" onClick={doLogout}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent">
-            <LogOut aria-hidden="true" className="size-4" />
+          <DropdownMenuItem className="py-2" onClick={doLogout}>
+            <LogOut aria-hidden="true" />
             Esci
-          </button>
-        </div>
-      )}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
