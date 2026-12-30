@@ -22,3 +22,9 @@ test("shows a minimum budget without a ceiling", () => {
   expect(out).toMatch(/da 1\.?500 € a testa/);
   expect(out).not.toContain("max");
 });
+
+test("a stay-only brief shows no departure airports", () => {
+  // Chat 53: the header read "LIN/MXP/BGY → La Thuile in Italia" for a stay-only search.
+  const out = briefSummary({ ...brief, destination_hint: "La Thuile", search_mode: "hotel_only" });
+  expect(out[0]).toBe("La Thuile");
+});

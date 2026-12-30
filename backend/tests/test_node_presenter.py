@@ -538,3 +538,26 @@ async def test_empty_result_names_the_providers_that_did_not_answer():
     finally:
         telemetry.reset(token)
     assert out["final_message"].endswith("(Non hanno risposto: kiwi.)")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("llm_reply", ["Riassunto generato.", ""])
+async def test_hotel_only_summary_never_names_the_airport(llm_reply):
+    """Chat 53 (PERS-1086): a stay-only search said "La Thuile con arrivo a Ginevra (GVA)"."""
+    from app.agent.nodes.optimizer import optimizer_node
+
+    class Llm(RecordingLLM):
+        async def complete_text(self, system, user):
+            await super().complete_text(system, user)
+            return llm_reply
+
+    state = {"search_mode": "hotel_only", "adults": 5, "currency": "EUR", "budget_per_person": 100,
+             "destinations": [{"iata": "GVA", "name": "La Thuile"}], "flights": {}, "packages": {},
+             "hotels": {"GVA": [{"price_per_person": 58, "name": "Montana Lodge", "stars": 4,
+                                 "rating": 90, "date_from": "2027-01-16", "date_to": "2027-01-17"}]}}
+    state.update(await optimizer_node(state))
+    llm = Llm()
+    out = await presenter_node(state, llm, mcp=None)
+    assert out["ranked"][0]["destination"] == "La Thuile"
+    assert "La Thuile a 58" in llm.user and "GVA" not in llm.user
+    assert "GVA" not in out["final_message"]

@@ -243,3 +243,15 @@ test("results are stale while a new run has no offers yet, and hydrate restores 
   act(() => { result.current.reset(); });
   expect(result.current.resultsStale).toBe(false);
 });
+
+test("a stay-only search does not ask for the position", async () => {
+  const coords = vi.spyOn(geo, "getCoords").mockResolvedValue([45.46, 9.19]);
+  const stream = vi.spyOn(sse, "streamChat").mockImplementation(async (_u, _p, onEvent) => {
+    onEvent({ type: "done" });
+  });
+  coords.mockClear(); // the spy keeps the calls of the earlier tests
+  const { result } = renderHook(() => useChat(1));
+  await act(async () => { await result.current.send("La Thuile", undefined, undefined, { searchMode: "hotel_only" }); });
+  expect(coords).not.toHaveBeenCalled();
+  expect((stream.mock.calls.at(-1)?.[1] as { coords: unknown }).coords).toBeNull();
+});

@@ -421,7 +421,9 @@ def merge_brief(state, brief: dict, prefill: dict) -> dict:
         },
     }
     coords = state.get("origin_coords")
-    if coords:
+    if mode == "hotel_only" or no_flight:
+        out["origin_iata"] = []  # the user travels on their own: no position, no departure
+    elif coords:
         out["origin_iata"] = [a["iata"] for a in airports_within(coords[0], coords[1], 80.0)]
     for k, v in prefill.items():
         # The two modes were validated and applied above; only answer fields are taken as

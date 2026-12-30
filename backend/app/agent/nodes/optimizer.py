@@ -128,7 +128,8 @@ def _from_flight(dest, f) -> dict:
 
 def _from_hotel(dest, h) -> dict:
     """Build a hotel-only card (overland trip, no flight)."""
-    return {"kind": "hotel_only", "destination": f"{dest['name']} ({dest['iata']})",
+    # No airport in the label: with a stay-only search the user travels on their own.
+    return {"kind": "hotel_only", "destination": dest["name"],
             "dest_iata": dest["iata"], "dest_name": dest["name"],
             "currency": EUR,
             "price_per_person": h.get("price_per_person"),

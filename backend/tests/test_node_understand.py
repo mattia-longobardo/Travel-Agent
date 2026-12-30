@@ -632,3 +632,14 @@ async def test_keep_with_the_same_place_stays_keep(hint):
     llm = StubLLM({"destination_hint": hint, "date_from": "2027-01-23"})
     out = await understand_node(state, _AsUnderstanding(llm, intent="keep"))
     assert out["intent"] == "keep" and "destinations" not in out
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("brief", [{"search_mode": "hotel_only"}, {"no_flight": True}])
+async def test_stay_only_trip_uses_no_position_or_departure(brief):
+    """Chat 53 (PERS-1086): a stay-only brief showed "LIN/MXP/BGY → La Thuile"."""
+    state = {"last_message": "solo hotel a La Thuile", "origin_coords": (45.46, 9.19),
+             "origin_iata": ["LIN", "MXP", "BGY"]}
+    out = await understand_node(state, _AsUnderstanding(StubLLM({"destination_hint": "La Thuile",
+                                                                 **brief})))
+    assert out["origin_iata"] == []

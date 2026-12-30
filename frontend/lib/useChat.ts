@@ -84,7 +84,8 @@ export function useChat(chatId: number) {
     setSending(true); setSteps([]); setQuestion(null); setChatTitle(null); setError(null);
     setResultsStale(true);
     setMessages((m) => [...m, { role: "user", content: text, created_at: new Date().toISOString() }]);
-    const coords = await getCoords();
+    // A stay-only search needs no departure: do not ask for the position.
+    const coords = opts?.searchMode === "hotel_only" ? null : await getCoords();
     const controller = new AbortController();
     abortRef.current = controller;
     const batchId = `run-${target}-${Date.now()}-${++batchSequenceRef.current}`;

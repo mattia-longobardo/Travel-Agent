@@ -10,7 +10,8 @@ function shortDate(iso: string): string {
 export function briefSummary(brief: BriefData | null): string[] {
   if (!brief) return [];
   const out: string[] = [];
-  const origin = brief.origin_iata?.length ? brief.origin_iata.join("/") : "";
+  // A stay-only trip has no departure: the user travels on their own.
+  const origin = brief.search_mode !== "hotel_only" && brief.origin_iata?.length ? brief.origin_iata.join("/") : "";
   const dest = brief.destination_hint?.trim() || "";
   if (origin || dest) out.push([origin, dest || "destinazione da definire"].filter(Boolean).join(" → "));
   if (brief.dates_flexible && brief.window_from) {

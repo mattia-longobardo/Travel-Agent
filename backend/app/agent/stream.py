@@ -94,7 +94,8 @@ async def run_graph_events(graph, state, thread_id) -> AsyncIterator[dict]:
             "currency": values.get("currency") or "EUR",
             "min_stars": values.get("min_stars"),
             "preferred_hotels": values.get("preferred_hotels") or [],
-            "origin_iata": values.get("origin_iata") or [],
+            "origin_iata": ([] if values.get("search_mode") == "hotel_only" or values.get("no_flight")
+                            else values.get("origin_iata") or []),
             "search_mode": values.get("search_mode") or "flight_hotel",
             "accommodation_type": values.get("accommodation_type") or "both",
             "accommodation_area": values.get("accommodation_area"),
